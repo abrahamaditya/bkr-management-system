@@ -1,7 +1,8 @@
 import { jsPDF } from 'jspdf'
 import { axisTicks } from '../domain/report'
 import { text } from '../text/id'
-import type { ReportFile, Section } from './content'
+import { rupiah } from '../domain/payments'
+import type { Cell, ReportFile, Section, Stat } from './content'
 
 const PAGE = { width: 210, height: 297 }
 const LEFT = 16
@@ -12,7 +13,7 @@ const MUTED = '#5f5e80'
 const LINE = '#e0e3ef'
 
 /** Huruf bawaan PDF hanya mengenal alfabet Latin. */
-const plain = (value: string) => value.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, '-').replace(/[^\x20-\xff]/g, '?')
+export const plain = (value: string) => value.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, '-').replace(/[^\n\x20-\xff]/g, '?')
 
 export function createPdf(file: ReportFile, color: string): Blob {
   const pdf = new jsPDF({ unit: 'mm', format: 'a4' })
@@ -107,6 +108,54 @@ export function createPdf(file: ReportFile, color: string): Blob {
     }
   }
 
+  /** Empat angka sebaris. Angka rupiah lebih panjang, jadi hurufnya lebih kecil. */
+  function drawStats(stats: Stat[]) {
+    for (let start = 0; start < stats.length; start += 4) {
+      room(24)
+      stats.slice(start, start + 4).forEach((item, i) => {
+        const x = LEFT + i * (WIDTH / 4)
+        write(item.shown, x, y + 8, { size: item.shown.length > 9 ? 15 : 22, bold: true })
+        pdf.setFont('helvetica', 'normal').setFontSize(9).setTextColor(MUTED)
+        pdf.text(pdf.splitTextToSize(plain(item.label), WIDTH / 4 - 4) as string[], x, y + 13)
+      })
+      y += 24
+    }
+  }
+
+  function drawTable({ columns, rows }: Section) {
+    const size = columns.length > 8 ? 7 : 8
+    const shown = (value: Cell, column: number) => (value === null ? '' : columns[column] === text.report.service.columns.offering ? rupiah(Number(value)) : String(value))
+    // Kolom paling sempit selebar kata terpanjangnya, supaya kata dan rupiah tidak terpotong. Sisa lebarnya dibagi menurut panjang isinya.
+    pdf.setFont('helvetica', 'bold').setFontSize(size)
+    const measure = (value: string) => pdf.getTextWidth(plain(value)) + 2.6
+    const needs = columns.map((column, i) => {
+      const cells = [...new Set([column, ...rows.map((row) => shown(row[i]!, i))])]
+      const least = Math.max(...cells.flatMap((value) => value.split(' ')).map(measure))
+      return { least, extra: Math.min(60, Math.max(...cells.map(measure))) - least + 0.1 }
+    })
+    const spare = WIDTH - needs.reduce((sum, { least }) => sum + least, 0)
+    const extras = needs.reduce((sum, { extra }) => sum + Math.max(0, extra), 0)
+    const widths = needs.map(({ least, extra }) => least + (spare * Math.max(0, extra)) / extras)
+    const x = widths.map((_, i) => LEFT + widths.slice(0, i).reduce((sum, width) => sum + width, 0))
+    const line = size * 0.42
+    const draw = (cells: string[], bold: boolean) => {
+      pdf.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(size)
+      const lines = cells.map((value, i) => pdf.splitTextToSize(plain(value), widths[i]! - 2) as string[])
+      const height = Math.max(...lines.map((item) => item.length)) * line + 2
+      if (y + height > BOTTOM) {
+        pdf.addPage()
+        y = 22
+        if (!bold) draw(columns, true)
+      }
+      pdf.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(size).setTextColor(bold ? MUTED : INK)
+      lines.forEach((item, i) => pdf.text(item, x[i]!, y))
+      y += height
+      pdf.setDrawColor(LINE).setLineWidth(0.2).line(LEFT, y - line - 0.4, LEFT + WIDTH, y - line - 0.4)
+    }
+    draw(columns, true)
+    for (const row of rows) draw(row.map(shown), false)
+  }
+
   write(file.title, LEFT, y, { size: 20, bold: true })
   write(file.range, LEFT, (y += 8), { size: 12 })
   write(
@@ -116,13 +165,8 @@ export function createPdf(file: ReportFile, color: string): Blob {
     { size: 9, ink: MUTED },
   )
   y += 8
-  file.stats.forEach((item, i) => {
-    const x = LEFT + i * (WIDTH / 4)
-    write(item.shown, x, y + 8, { size: 22, bold: true })
-    pdf.setFont('helvetica', 'normal').setFontSize(9).setTextColor(MUTED)
-    pdf.text(pdf.splitTextToSize(plain(item.label), WIDTH / 4 - 4) as string[], x, y + 13)
-  })
-  y += 28
+  drawStats(file.stats)
+  y += 4
 
   for (const part of file.parts) {
     room(50)
@@ -132,14 +176,16 @@ export function createPdf(file: ReportFile, color: string): Blob {
       write(part.note, LEFT, y, { size: 9, ink: MUTED })
       y += 4
     }
+    if (part.stats && part.stats.length > 0) drawStats(part.stats)
     y += 4
     for (const section of part.sections) {
-      if (section.marks.length === 0) continue
-      room(section.kind === 'bars' ? 10 + Math.min(section.marks.length, 8) * 7 : 62)
+      if (section.marks.length === 0 && section.rows.length === 0) continue
+      room(section.kind === 'bars' ? 10 + Math.min(section.marks.length, 8) * 7 : section.kind === 'table' ? 30 : 62)
       write(section.title, LEFT, y, { size: 12, bold: true })
       y += 8
       if (section.kind === 'bars') drawBars(section)
       else if (section.kind === 'months') drawMonths(section)
+      else if (section.kind === 'table') drawTable(section)
       else drawWeeks(section)
       y += 6
     }

@@ -2,20 +2,25 @@ import { LogOut } from 'lucide-react'
 import { useState } from 'react'
 import { useSession } from '../auth/session'
 import { useUnsent } from '../data/outbox'
+import { hasDrafts } from '../data/service-report'
 import { text } from '../text/id'
 import { Button, Sheet } from './ui'
 
-/** Kalau masih ada absen yang belum terkirim, keluar ditanyakan dulu. */
+/** Kalau masih ada absen yang belum terkirim atau isian laporan yang belum tersimpan, keluar ditanyakan dulu. */
 export function SignOut({ iconOnly = false }: { iconOnly?: boolean }) {
   const { signOut } = useSession()
   const [busy, setBusy] = useState(false)
-  const [asking, setAsking] = useState(false)
+  const [asking, setAsking] = useState<{ drafts: boolean } | null>(null)
   const unsent = useUnsent().filter((item) => !item.refused).length
   const leave = () => {
     setBusy(true)
     void signOut()
   }
-  const start = () => (unsent > 0 ? setAsking(true) : leave())
+  const start = () => {
+    const drafts = hasDrafts()
+    if (unsent > 0 || drafts) setAsking({ drafts })
+    else leave()
+  }
   return (
     <>
       {iconOnly ? (
@@ -36,11 +41,12 @@ export function SignOut({ iconOnly = false }: { iconOnly?: boolean }) {
         </Button>
       )}
       {asking && (
-        <Sheet title={text.unsent.leaveTitle(unsent)} onClose={() => setAsking(false)}>
-          <p className="mt-2 text-lg text-muted">{text.unsent.leaveBody}</p>
+        <Sheet title={unsent > 0 ? text.unsent.leaveTitle(unsent) : text.unsent.draftTitle} onClose={() => setAsking(null)}>
+          {unsent > 0 && <p className="mt-2 text-lg text-muted">{text.unsent.leaveBody}</p>}
+          {asking.drafts && <p className="mt-2 text-lg text-muted">{text.unsent.draftBody}</p>}
           <div className="mt-6 grid gap-3">
             <Button tone="danger" disabled={busy} onClick={leave}>{text.account.signOut}</Button>
-            <Button tone="plain" onClick={() => setAsking(false)}>{text.cancel}</Button>
+            <Button tone="plain" onClick={() => setAsking(null)}>{text.cancel}</Button>
           </div>
         </Sheet>
       )}

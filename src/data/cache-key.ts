@@ -6,6 +6,8 @@ export const ROLE_KEY = `bkr-${branch.id}-peran`
 export const CACHE_KEY = `bkr-${branch.id}-data-1`
 /** Absen yang belum terkirim. Tidak ikut dihapus saat keluar. */
 export const OUTBOX_KEY = `bkr-${branch.id}-antrean-1`
+/** Isian laporan ibadah yang belum tersimpan di database. */
+export const DRAFTS_KEY = `bkr-${branch.id}-isian-laporan-1`
 
 let forgotten = false
 /** Dipakai sebelum aplikasi dimuat ulang. Setelah ini tidak ada yang menulisnya lagi sampai halamannya tertutup. */

@@ -2,7 +2,7 @@ import { isAuthRetryableFetchError, type AuthError, type PostgrestError, type Su
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { branch } from '../config/current'
 import { codeOf, toApp } from '../data/api'
-import { CACHE_KEY, ROLE_KEY } from '../data/cache-key'
+import { CACHE_KEY, DRAFTS_KEY, ROLE_KEY } from '../data/cache-key'
 import type { Profile, Role } from '../domain/account'
 import { leavePush } from '../lib/push'
 import type { ErrorCode } from '../text/id'
@@ -56,6 +56,7 @@ const remember = (value: Remembered) => localStorage.setItem(ROLE_KEY, JSON.stri
 function forget() {
   localStorage.removeItem(ROLE_KEY)
   localStorage.removeItem(CACHE_KEY)
+  localStorage.removeItem(DRAFTS_KEY)
 }
 
 /** Aplikasi Arcadia menolak database MDL, dan sebaliknya. */

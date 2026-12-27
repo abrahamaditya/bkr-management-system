@@ -1,5 +1,5 @@
 // Filter dan urutan yang dipakai lebih dari satu daftar.
-import type { Account, CardBatch, CardPayment, CardReason, FlockHelper, FlockKid, FollowUpKid, HelperRecord, KidSummary, MissingColumn, PaidReason, Service, Shepherd, ShepherdChange, WaitingCard } from '../data/api'
+import type { Account, CardBatch, CardPayment, CardReason, FlockHelper, FlockKid, FollowUpKid, HelperRecord, KidSummary, MissingColumn, PaidReason, ReportStatus, Service, ServiceReportRow, Shepherd, ShepherdChange, WaitingCard } from '../data/api'
 import type { ListedKid } from '../data/attendance'
 import { completenessText, monthTitle, staffName, text } from '../text/id'
 import { AGE_RANGES, ageOn, ageRangeOf } from './age'
@@ -131,8 +131,17 @@ const weekday = (date: string) => formatLongDate(date).split(',')[0]!
 const WEEK = text.picker.weekdays.map(([, long]) => long as string)
 
 /** Kegiatan yang sudah diberi statusnya sekarang. */
-export type TimedService = Service & { status: ServiceStatus }
-export const withStatus = (services: Service[], now: Date): TimedService[] => services.map((service) => ({ ...service, status: serviceStatus(service, now) }))
+export type TimedService = Service & { status: ServiceStatus; /** LI-14, hanya MDL. */ report?: ServiceReportRow }
+export const withStatus = (services: Service[], now: Date, reports?: ServiceReportRow[]): TimedService[] => {
+  const of = new Map(reports?.map((report) => [report.serviceId, report]))
+  return services.map((service) => ({ ...service, status: serviceStatus(service, now), report: of.get(service.id) }))
+}
+/** Kegiatan lama yang memakai laporan kertas tidak punya tanda apa pun. */
+export const reportStatusOf = ({ report }: TimedService): ShownReport | null =>
+  !report || (report.status === 'belum' && !report.late) ? null : report.status === 'draf' ? 'belum' : report.status
+type ShownReport = Exclude<ReportStatus, 'draf'>
+
+const REPORT_STATUSES = ['belum', 'menunggu', 'penyesuaian', 'ditandatangani'] as const
 
 export function serviceFields(services: TimedService[]): FilterField<TimedService>[] {
   const months = [...new Set(services.map((service) => service.date.slice(0, 7)))].sort().reverse()
@@ -145,6 +154,7 @@ export function serviceFields(services: TimedService[]): FilterField<TimedServic
     ...(days.length > 1 ? [oneOf<TimedService>('hari', copy.day, days.map((day) => [day.toLowerCase(), day, (service: TimedService) => weekday(service.date) === day] as const))] : []),
     hourField<TimedService>(copy.hour, (service) => service.time),
     { key: 'hadir', label: copy.present, kind: 'number', unit: 'anak', of: (service) => (service.status === 'upcoming' ? null : service.present) },
+    ...(services.some((service) => reportStatusOf(service)) ? [oneOf<TimedService>('laporan', text.serviceReport.filter, REPORT_STATUSES.map((id) => [id, text.serviceReport.status[id], (service: TimedService) => reportStatusOf(service) === id] as const))] : []),
   ]
 }
 const byStart = (a: Service, b: Service) => a.time.localeCompare(b.time) || byName(a, b)

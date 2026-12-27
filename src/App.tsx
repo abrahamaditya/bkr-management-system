@@ -28,9 +28,11 @@ import { Menu } from './screens/Menu'
 import { MyRoster } from './screens/MyRoster'
 import { Ranking } from './screens/Ranking'
 import { Report } from './screens/Report'
+import { ReportPosts } from './screens/ReportPosts'
 import { RosterScreen } from './screens/Roster'
 import { RosterFormat } from './screens/RosterFormat'
 import { EditService, NewService } from './screens/ServiceForm'
+import { ServiceReportScreen } from './screens/ServiceReport'
 import { Services } from './screens/Services'
 import { Settings } from './screens/Settings'
 import { ShepherdHistory } from './screens/ShepherdHistory'
@@ -58,6 +60,8 @@ const Screens = () => (
             <Route path="kegiatan" element={<Services />} />
             <Route path="kegiatan/baru" element={<NewService />} />
             <Route path="kegiatan/:serviceId/ubah" element={<EditService />} />
+            {branch.features.serviceReport && <Route path="kegiatan/:serviceId/laporan" element={<ServiceReportScreen />} />}
+            {branch.features.serviceReport && <Route path="koordinator" element={<SuperadminOnly to="/"><ReportPosts /></SuperadminOnly>} />}
             <Route path="laporan" element={<Report />} />
             {branch.features.followUp && <Route path="follow-up" element={<FollowUp />} />}
             {branch.features.cards && <Route path="kartu" element={<Cards />} />}

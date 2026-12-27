@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, CircleAlert, RotateCcw, Volume2, VolumeOff, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, Check, CircleAlert, FileCheck2, RotateCcw, Volume2, VolumeOff, type LucideIcon } from 'lucide-react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { Loaded } from '../components/data'
@@ -13,6 +13,7 @@ import { useData, useKids, useNow } from '../data/provider'
 import { attendanceWindow, serviceStatus } from '../domain/attendance'
 import { kidIdFromQr, matchesSearch } from '../domain/kid'
 import { attendFields, nameSort } from '../domain/lists'
+import { hasReport } from '../domain/service-report'
 import { formatClock, toInstant } from '../domain/time'
 import { savePrefs, useDevicePrefs } from '../lib/device'
 import { feedback, prepareSound } from '../lib/feedback'
@@ -129,6 +130,12 @@ function Attending({ service, present }: { service: Service; present: ListedKid[
             {formatClock(toInstant(service.date, service.time))}, {text.today.present(present.length)}
           </p>
         </div>
+        {branch.features.serviceReport && hasReport(service.name) && (
+          <Link to={`/kegiatan/${service.id}/laporan`} aria-label={text.serviceReport.title} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-primary-soft px-3 font-bold text-primary">
+            <FileCheck2 size={20} strokeWidth={2.6} aria-hidden="true" />
+            {text.serviceReport.short}
+          </Link>
+        )}
         {open && (
           <button
             type="button"

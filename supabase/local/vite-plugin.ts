@@ -29,7 +29,7 @@ export function localDatabase(branch: BranchId, realData?: string): Plugin {
     },
     configureServer(server) {
       const gateway = (async () => {
-        const [{ openLocalDatabase }, { createGateway }, { seedSampleData, seedSecondServices, seedUpcoming }] = await Promise.all([
+        const [{ openLocalDatabase }, { createGateway }, { seedReports, seedSampleData, seedSecondServices, seedUpcoming }] = await Promise.all([
           import('./database.ts'),
           import('./gateway.ts'),
           import('./seed.ts'),
@@ -49,6 +49,7 @@ export function localDatabase(branch: BranchId, realData?: string): Plugin {
         if (branch === 'mdl') {
           await seedSecondServices(db)
           await seedUpcoming(db)
+          await seedReports(db)
         }
         if (hasNotices) {
           // Pengganti pg_cron dan Edge Function: notifikasinya benar-benar dikirim ke browser yang menyalakannya.

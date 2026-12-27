@@ -23,7 +23,7 @@ describe('Judul di layar', () => {
   beforeEach(async () => {
     server = await startServer()
   })
-  const { points, shepherding, followUp, cards, serviceSchedule } = branch.features
+  const { points, shepherding, followUp, cards, serviceSchedule, serviceReport } = branch.features
   const paths = [
     '/', '/menu', '/absen', '/anak', '/anak/baru', '/anak/KZTR-4821', '/anak/KZTR-4821/ubah', '/anak/KZTR-4821/gabung', '/kegiatan', '/kegiatan/baru', '/laporan', '/pembina', '/pembina/baru', '/akun', '/pengaturan',
     ...(points ? ['/peringkat', '/tutup-periode'] : []),
@@ -31,9 +31,10 @@ describe('Judul di layar', () => {
     ...(followUp ? ['/follow-up'] : []),
     ...(cards ? ['/kartu', '/kartu?tampil=belum', '/kartu?tampil=batch', '/kartu/uang'] : []),
     ...(serviceSchedule ? ['/jadwal', '/jadwal-saya', '/jadwal/format'] : []),
+    ...(serviceReport ? ['/koordinator', '/kegiatan/LAPORAN/laporan'] : []),
   ]
   it.each(paths)('%s', async (path) => {
-    await server.openAs('superadmin', path)
+    await server.openAs('superadmin', path.replace('LAPORAN', branch.id === 'mdl' ? await server.serviceId('Ibadah Reguler I') : ''))
     await screen.findAllByRole('heading', { level: 1 })
     await waitFor(() => expect(screen.queryAllByText(text.loading)).toEqual([]))
     const main = screen.getByRole('main')
@@ -57,6 +58,9 @@ it('judul dialog dan halaman yang hanya muncul di keadaan tertentu', () => {
     ...kidFields('2026-12-27', { groups: true, points: true, cards: true }, []).map((field) => field.label), ...absentFields('2026-12-27', true, new Map()).map((field) => field.label), ...presentFields('2026-12-27', { groups: true, scan: true }).map((field) => field.label),
     ...flockFields([]).map((field) => field.label), ...paymentFields([]).map((field) => field.label), ...shepherdChangeFields([]).map((field) => field.label), text.cards.payments.none, text.flock.history.none, text.filter.fields.range, text.filter.fields.birthday, text.filter.fields.helperMobile, text.filter.fields.day,
     text.settings.title, text.settings.theme.title, text.settings.sound.title, text.settings.notices.title, text.settings.notices.kinds,
+    ...[text.serviceReport.addClassTitle, text.serviceReport.removeClassTitle('Kelas Kecil'), text.serviceReport.addTaskTitle, text.serviceReport.signTitle, text.serviceReport.adjustTitle, text.serviceReport.openTitle],
+    ...[text.serviceReport.download, text.serviceReport.history, text.serviceReport.alerts, text.serviceReport.filter, text.unsent.draftTitle, text.reportPosts.title, text.reportPosts.profile],
+    text.report.service.byName, text.report.service.companionsByName, text.report.service.offeringByName, text.report.service.offeringByMonth, text.report.service.status, text.report.service.details, text.report.service.changes,
     text.roster.publish.title('Januari 2027'), text.roster.publish.tellTitle, text.roster.publish.reached(2), text.roster.publish.missed(2),
   ]
   expect(titles.filter((title) => !isTitle(title))).toEqual([])

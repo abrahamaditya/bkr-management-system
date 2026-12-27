@@ -11,10 +11,12 @@ import { MENU, type Tint } from '../config/menu'
 import type { Service } from '../data/api'
 import { useData, useNow, useServices, useToday } from '../data/provider'
 import { useMyRoster } from '../data/roster'
+import { useReportAlerts } from '../data/service-report'
 import { attendanceWindow, serviceStatus, type ServiceStatus } from '../domain/attendance'
-import { dotted, formatClock, formatLongDate, toInstant } from '../domain/time'
+import { dotted, formatClock, formatLongDate, formatShortDate, toInstant } from '../domain/time'
 import { text } from '../text/id'
 import { awayText } from './MyRoster'
+import { statusLook } from './ServiceReport'
 
 const RAIL = 116
 const SWING = [44, 72, 58, 30]
@@ -61,6 +63,7 @@ export function Today() {
               <ChevronRight size={22} strokeWidth={3} aria-hidden="true" className="shrink-0" />
             </Link>
           )}
+          {branch.features.serviceReport && <ReportAlerts />}
           <nav aria-label={text.today.shortcuts} className="lg:hidden">
             <ul className="grid grid-cols-4 gap-1">
               {SHORTCUTS.map(({ to, label, icon, tint }) => (
@@ -84,6 +87,40 @@ export function Today() {
         </Loaded>
       </div>
     </>
+  )
+}
+
+/** LI-14: laporan yang absennya sudah ditutup dan belum selesai, untuk pengurusnya dan superadmin. */
+const FIRST_ALERTS = 3
+function ReportAlerts() {
+  const [all, setAll] = useState(false)
+  // Yang terbaru di atas, karena catatannya masih mudah dicari.
+  const alerts = [...(useReportAlerts().data ?? [])].reverse()
+  if (alerts.length === 0) return null
+  return (
+    <section aria-label={text.serviceReport.alerts} className="card overflow-hidden">
+      <h2 className="px-4 pt-3 pb-1 text-lg leading-tight">{text.serviceReport.alerts}</h2>
+      <ul className="divide-y-2 divide-line">
+        {(all ? alerts : alerts.slice(0, FIRST_ALERTS)).map((alert) => {
+          const { icon: Icon, className } = statusLook(alert.status)
+          return (
+            <li key={alert.serviceId}>
+              <Link to={`/kegiatan/${alert.serviceId}/laporan`} className="flex min-h-13 items-center gap-3 px-4 py-2.5 leading-snug hover:bg-canvas">
+                <span className={`inline-flex size-9 shrink-0 items-center justify-center rounded-full ${className}`}><Icon size={20} strokeWidth={2.6} aria-hidden="true" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-extrabold">{text.serviceReport.alertLine(alert.name, formatShortDate(alert.date))}</span>
+                  <span className="block text-muted">{text.serviceReport.status[alert.status]}{alert.note && `: ${alert.note}`}</span>
+                </span>
+                <ChevronRight size={20} strokeWidth={3} aria-hidden="true" className="shrink-0 text-muted" />
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
+      {!all && alerts.length > FIRST_ALERTS && (
+        <button type="button" onClick={() => setAll(true)} className="min-h-11 w-full border-t-2 border-line px-4 text-left font-bold text-primary">{text.serviceReport.allAlerts(alerts.length)}</button>
+      )}
+    </section>
   )
 }
 

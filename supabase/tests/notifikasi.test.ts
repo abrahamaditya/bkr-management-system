@@ -160,12 +160,12 @@ describe.runIf(__BRANCH__ === 'mdl')('Jadwal terbit dan notifikasi', () => {
     await register()
     await publish()
     await send()
-    await t.as('pembina', 'select public.save_notice_choices(true, false, true)')
+    await t.as('pembina', 'select public.save_notice_choices(true, false, true, true)')
     await clock('2027-01-02 18:30')
     await tick()
     expect(await send()).toEqual([])
     expect((await t.one<{ r: Data }>('pembina', 'select public.push_settings($1) as r', [DEVICE])).r).toEqual({
-      linked: true, on: true, silent: false, jadwal: true, besok: false, doa: true,
+      linked: true, on: true, silent: false, jadwal: true, besok: false, doa: true, laporan: true,
     })
   })
 

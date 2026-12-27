@@ -1,4 +1,4 @@
-// Isi notifikasi untuk kakak pembina. Datanya disiapkan private.queue_reminders dan public.publish_roster.
+// Isi notifikasi untuk kakak pembina. Datanya disiapkan private.queue_reminders, private.queue_report_reminders, public.publish_roster, dan private.tell_report.
 
 interface NoticeService {
   name: string
@@ -15,6 +15,7 @@ export type Notice = {
   | { kind: 'jadwal'; data: { month: string; new: boolean; days: string[] } }
   | { kind: 'besok'; data: { day: string; services: NoticeService[]; dress_code: string | null } }
   | { kind: 'doa'; data: { day: string; service: NoticeService } }
+  | { kind: 'laporan'; data: { type: 'belum' | 'tanda_tangan' | 'belum_tanda_tangan' | 'penyesuaian'; service_id: string; name: string; day: string; by: string | null; note: string | null } }
   | { kind: 'coba'; data: { endpoint: string } }
 )
 export interface NoticeText {
@@ -60,6 +61,21 @@ function words(notice: Notice): Omit<NoticeText, 'tag'> {
         title: `Doa persiapan pukul ${clock(service.prayer)}`,
         body: `Untuk ${service.name} pukul ${clock(service.time)}. Tugas Kakak: ${tasksOf(service)}.`,
         url: '/jadwal-saya',
+      }
+    }
+    case 'laporan': {
+      const { type, service_id, name, day, by, note } = notice.data
+      const url = `/kegiatan/${service_id}/laporan`
+      const who = by ? `Kak ${by}` : 'Kakak lain'
+      switch (type) {
+        case 'belum':
+          return { title: `Laporan ${name} belum dilengkapi`, body: `Untuk ibadah ${longDay(day)}. Isi jumlah anak, pendamping, dan persembahannya.`, url }
+        case 'tanda_tangan':
+          return { title: `Laporan ${name} menunggu tanda tangan`, body: `Untuk ibadah ${longDay(day)}, dikirim ${who}.`, url }
+        case 'belum_tanda_tangan':
+          return { title: `Laporan ${name} belum ditandatangani`, body: `Laporan ibadah ${longDay(day)} masih menunggu tanda tangan Kakak.`, url }
+        case 'penyesuaian':
+          return { title: `Laporan ${name} masih perlu penyesuaian`, body: note ? `${who}: ${note}` : `${who} sedang mengubah laporan ibadah ${longDay(day)}.`, url }
       }
     }
     case 'coba':

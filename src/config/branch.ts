@@ -17,6 +17,7 @@ export interface BranchConfig {
     cards: boolean
     followUp: boolean
     serviceSchedule: boolean
+    serviceReport: boolean
     shepherding: boolean
   }
 }
@@ -28,7 +29,7 @@ export const BRANCHES: Record<BranchId, BranchConfig> = {
     appTitle: 'Absensi BKR Arcadia',
     shortTitle: 'BKR Arcadia',
     themeColor: '#FFC46B',
-    themeColorDark: '#5A3A5E',
+    themeColorDark: '#3B2442',
     supabaseUrl: 'https://jrormguhvscpbkgqrtfc.supabase.co',
     features: {
       scan: false,
@@ -37,6 +38,7 @@ export const BRANCHES: Record<BranchId, BranchConfig> = {
       cards: false,
       followUp: false,
       serviceSchedule: false,
+      serviceReport: false,
       shepherding: false,
     },
   },
@@ -46,7 +48,7 @@ export const BRANCHES: Record<BranchId, BranchConfig> = {
     appTitle: 'Absensi BKR Modernland',
     shortTitle: 'BKR Modernland',
     themeColor: '#8FD3FF',
-    themeColorDark: '#234A80',
+    themeColorDark: '#112A54',
     supabaseUrl: 'https://vqozaasjzygycttrwjcw.supabase.co',
     features: {
       scan: true,
@@ -55,6 +57,7 @@ export const BRANCHES: Record<BranchId, BranchConfig> = {
       cards: true,
       followUp: true,
       serviceSchedule: true,
+      serviceReport: true,
       shepherding: true,
     },
   },

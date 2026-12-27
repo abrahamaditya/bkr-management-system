@@ -1,4 +1,4 @@
-import { CalendarDays, Church, Flame, Languages, Lock, Pencil, Sun, Sunset, type LucideIcon } from 'lucide-react'
+import { CalendarDays, ChevronRight, Church, Flame, Languages, Lock, Pencil, Sun, Sunset, type LucideIcon } from 'lucide-react'
 import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { KidTrio } from '../components/Art'
@@ -10,10 +10,12 @@ import { AddLink, TintedIcon } from '../components/ui'
 import { TINTS, type Tint } from '../config/menu'
 import type { Service } from '../data/api'
 import { useData, useNow, useServices } from '../data/provider'
+import { useReportRows } from '../data/service-report'
 import { serviceStatus } from '../domain/attendance'
-import { SERVICE_SORTS, serviceFields, withStatus, type TimedService } from '../domain/lists'
+import { reportStatusOf, SERVICE_SORTS, serviceFields, withStatus, type TimedService } from '../domain/lists'
 import { dotted, formatLongDate, formatMediumDate } from '../domain/time'
 import { monthTitle, text } from '../text/id'
+import { statusLook } from './ServiceReport'
 
 const copy = text.services
 
@@ -60,9 +62,11 @@ const groupBy = (services: TimedService[], of: (service: TimedService) => string
 
 function List({ services }: { services: Service[] }) {
   const now = useNow()
+  const { scope } = useData()
+  const reports = useReportRows(scope).data
   // Jam bergerak setiap 10 detik, sedangkan statusnya jarang berubah. Daftarnya hanya dihitung ulang kalau ada yang berubah.
   const statuses = services.map((service) => serviceStatus(service, now)).join()
-  const items = useMemo(() => withStatus(services, now), [services, statuses])
+  const items = useMemo(() => withStatus(services, now, reports), [services, statuses, reports])
   const fields = useMemo(() => serviceFields(items), [items])
   const tools = useList(items, { fields, sorts: SERVICE_SORTS, match: matchesName })
   const { shown, sort } = tools
@@ -147,41 +151,60 @@ function Day({ date, services, most }: { date: string; services: TimedService[];
 function Row({ service, most, dated = false }: { service: TimedService; most: number; dated?: boolean }) {
   const { icon, tint } = lookOf(service.name)
   const { status } = service
+  const report = reportStatusOf(service)
   return (
-    <li className="flex items-center gap-1 pr-1.5 hover:bg-canvas">
-      <Link to={`/absen/${service.id}`} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-3">
-        <TintedIcon icon={icon} tint={tint} size={42} />
-        <span className="min-w-0 flex-1">
-          <span className="block text-lg leading-tight font-extrabold">{service.name}</span>
-          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 leading-tight font-bold text-muted">
-            <span className="tabular-nums">{dated && `${formatMediumDate(service.date)}, `}{dotted(service.time)}</span>
-            {status === 'live' && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-sm text-success">
-                <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-success" />
-                {copy.status.live}
+    <li>
+      <div className="flex items-center gap-1 pr-1.5 hover:bg-canvas">
+        <Link to={`/absen/${service.id}`} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-3">
+          <TintedIcon icon={icon} tint={tint} size={42} />
+          <span className="min-w-0 flex-1">
+            <span className="block text-lg leading-tight font-extrabold">{service.name}</span>
+            <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 leading-tight font-bold text-muted">
+              <span className="tabular-nums">{dated && `${formatMediumDate(service.date)}, `}{dotted(service.time)}</span>
+              {status === 'live' && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-sm text-success">
+                  <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-success" />
+                  {copy.status.live}
+                </span>
+              )}
+              {status === 'upcoming' && <span className="rounded-full bg-line px-2.5 py-0.5 text-sm">{copy.status.upcoming}</span>}
+            </span>
+            {status !== 'upcoming' && (
+              <span className="mt-1.5 flex items-center gap-2.5">
+                <span aria-hidden="true" className="h-2.5 flex-1 overflow-hidden rounded-full bg-line">
+                  <span className="block h-full rounded-full" style={{ width: `${(service.present / most) * 100}%`, background: TINTS[tint][1] }} />
+                </span>
+                <span className="min-w-22 shrink-0 text-right text-sm font-extrabold tabular-nums">{text.today.present(service.present)}</span>
               </span>
             )}
-            {status === 'upcoming' && <span className="rounded-full bg-line px-2.5 py-0.5 text-sm">{copy.status.upcoming}</span>}
           </span>
-          {status !== 'upcoming' && (
-            <span className="mt-1.5 flex items-center gap-2.5">
-              <span aria-hidden="true" className="h-2.5 flex-1 overflow-hidden rounded-full bg-line">
-                <span className="block h-full rounded-full" style={{ width: `${(service.present / most) * 100}%`, background: TINTS[tint][1] }} />
-              </span>
-              <span className="min-w-22 shrink-0 text-right text-sm font-extrabold tabular-nums">{text.today.present(service.present)}</span>
-            </span>
-          )}
-        </span>
-      </Link>
-      {service.locked ? (
-        <span className="inline-flex size-11 shrink-0 items-center justify-center text-muted" title={copy.locked}>
-          <Lock size={20} strokeWidth={2.8} aria-label={copy.locked} />
-        </span>
-      ) : (
-        <Link to={`/kegiatan/${service.id}/ubah`} aria-label={copy.editFor(service.name)} className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-line/60">
-          <Pencil size={20} strokeWidth={2.8} aria-hidden="true" />
         </Link>
-      )}
+        {service.locked ? (
+          <span className="inline-flex size-11 shrink-0 items-center justify-center text-muted" title={copy.locked}>
+            <Lock size={20} strokeWidth={2.8} aria-label={copy.locked} />
+          </span>
+        ) : (
+          <Link to={`/kegiatan/${service.id}/ubah`} aria-label={copy.editFor(service.name)} className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-line/60">
+            <Pencil size={20} strokeWidth={2.8} aria-hidden="true" />
+          </Link>
+        )}
+      </div>
+      {report && <ReportLink service={service} status={report} />}
     </li>
+  )
+}
+
+/** LI-14: yang belum dilengkapi langsung terlihat dari daftarnya. */
+function ReportLink({ service, status }: { service: TimedService; status: NonNullable<ReturnType<typeof reportStatusOf>> }) {
+  const { icon: Icon, className } = statusLook(status)
+  const label = text.serviceReport.rowStatus[status]
+  return (
+    <Link to={`/kegiatan/${service.id}/laporan`} aria-label={text.serviceReport.openFor(label, `${service.name}, ${formatMediumDate(service.date)}`)} className="flex min-h-11 items-center px-3 pb-2">
+      <span className={`flex w-full items-center gap-2 rounded-xl px-3 py-1.5 leading-tight font-bold ${className}`}>
+        <Icon size={18} strokeWidth={2.8} aria-hidden="true" className="shrink-0" />
+        <span className="flex-1">{label}</span>
+        <ChevronRight size={18} strokeWidth={3} aria-hidden="true" className="shrink-0" />
+      </span>
+    </Link>
   )
 }

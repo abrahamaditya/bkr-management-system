@@ -31,6 +31,7 @@ Disusun 23 Desember 2026. Aturan bisnis yang harus dipertahankan ada di [ATURAN-
 | 12 | Notifikasi, filter, dan pengaturan | Jadwal terbit dan pengingat MDL, filter detail, tema gelap, pengaturan suara | 60 menit |
 | 13 | Kecepatan dan keandalan | Dites dengan data dan jumlah HP seukuran aslinya di Supabase lokal | 60 menit |
 | 14 | Pelengkap kartu dan penggembalaan | Rekap uang cetak ulang, cetak ulang gratis untuk salah nama, riwayat gembala | 30 menit |
+| 15 | Laporan ibadah digital | Khusus MDL: isi laporan di HP, tanda tangan koordinator, dua lembar PDF, laporan persembahan | 60 menit |
 
 Angka di kolom terakhir perkiraan kasar untuk menulis kode dan menjalankan tes. Waktu Anda memeriksa tiap fase, menyiapkan bahan, dan mencoba di HP belum termasuk, dan kemungkinan bagian itu yang paling lama.
 
@@ -373,6 +374,30 @@ Ditambahkan 26 Desember 2026. Khusus MDL, kecuali isian nama yang berlaku di ked
 - Jadwal baru bisa diterbitkan setelah daftar kakak yang perlu dikabari sendiri selesai dimuat. Sebelumnya, dengan internet lambat, jadwal bisa terbit sebelum daftarnya terlihat.
 
 Kodenya selesai 26 Desember 2026. KR-12, KR-13, dan GB-8 sudah disetujui. KR-13 semula per bulan, lalu diubah menjadi per batch karena waktu cetak setiap batch bebas.
+
+## Fase 15: Laporan ibadah digital (MDL)
+
+Diminta dan disetujui 27 Desember 2026. Aturannya LI-1 sampai LI-18 di dokumen aturan.
+
+1. Selesai ibadah, koordinator, wakilnya, atau Penggerak mengisi laporannya di HP. Nama yang melayani sudah terisi dari jadwal, tinggal mengganti yang berhalangan.
+2. Laporan dikirim, lalu koordinator ibadah itu dikabari.
+3. Koordinator memeriksa, lalu menandatangani atau menulis apa yang masih perlu disesuaikan.
+4. PDF Laporan Ibadah Anak langsung bisa diunduh, dengan tanda tangan koordinator.
+5. Lembar Persembahan Kasih hari itu terisi sendiri dari semua laporan ibadahnya.
+6. Angkanya masuk ke menu Laporan.
+
+Yang sudah ada dan dipakai lagi: tugas Pencatat Laporan dan Hitung Persembahan di jadwal, daftar pembina, akun kakak, notifikasi, pembuat PDF, dan jumlah absen setiap kegiatan.
+
+Yang ditambah: koordinator, wakil koordinator, dan Penggerak setiap ibadah, serta tugas Pencatat Laporan dan Hitung Persembahan untuk Reguler VI.
+
+**Status 27 Desember 2026:** kodenya sudah jadi dan lolos tes, termasuk tes database di Postgres 17. Yang belum:
+
+- Superadmin menunjuk koordinator, wakil koordinator, dan Penggerak setiap ibadah di menu Koordinator Ibadah. Mereka perlu punya akun supaya bisa menandatangani. Koordinator dan wakilnya otomatis menjadi superadmin.
+- Dicoba di HP asli: menggambar tanda tangan, notifikasi, dan mengunduh PDF.
+- Form kertas jam 11.30 sampai 18.30 belum pernah dilihat. Kelas dan tugasnya sekarang mengikuti jadwal.
+- Migrasi `20261227000100_laporan_ibadah.sql` dan fungsi `kirim-notifikasi` yang baru belum dipasang di Supabase prod. Keduanya dipasang bersamaan sebelum versi ini dirilis.
+
+Selesai kalau satu hari Minggu penuh dilaporkan dari aplikasi, dan kedua lembarnya cocok dengan versi kertas.
 
 ## Cara menjaga logika bisnis
 

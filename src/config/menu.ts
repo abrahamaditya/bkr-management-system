@@ -1,4 +1,4 @@
-import { CalendarCheck2, CalendarDays, ChartColumn, ClipboardList, HandHeart, HeartHandshake, House, IdCard, Lock, MessageCircle, Settings, Trophy, UserRoundCog, Users, type LucideIcon } from 'lucide-react'
+import { CalendarCheck2, CalendarDays, ChartColumn, ClipboardList, FileCheck2, HandHeart, HeartHandshake, House, IdCard, Lock, MessageCircle, Settings, Trophy, UserRoundCog, Users, type LucideIcon } from 'lucide-react'
 import type { Role } from '../domain/account'
 import { text } from '../text/id'
 import { branch } from './current'
@@ -37,6 +37,7 @@ export const MENU = {
   myRoster: { to: '/jadwal-saya', label: text.myRoster.title, icon: CalendarCheck2, tint: 'blue' },
   roster: { to: '/jadwal', label: text.roster.title, icon: ClipboardList, tint: 'purple' },
   helpers: { to: '/pembina', label: text.helpers.title, icon: HeartHandshake, tint: 'pink' },
+  reportPosts: { to: '/koordinator', label: text.reportPosts.title, icon: FileCheck2, tint: 'cyan' },
   accounts: { to: '/akun', label: text.accounts.title, icon: UserRoundCog, tint: 'green' },
   closePeriod: { to: '/tutup-periode', label: text.period.menu, icon: Lock, tint: 'purple' },
   settings: { to: '/pengaturan', label: text.settings.title, icon: Settings, tint: 'cyan' },
@@ -45,7 +46,7 @@ export const MENU = {
 /** Yang selalu terlihat di bawah layar HP. Sisanya ada di halaman Menu. */
 export const TAB_PATHS: string[] = [MENU.today.to, MENU.kids.to, MENU.services.to]
 
-const { points, shepherding, followUp, cards, serviceSchedule } = branch.features
+const { points, shepherding, followUp, cards, serviceSchedule, serviceReport } = branch.features
 const when = (shown: boolean, ...items: MenuItem[]) => (shown ? items : [])
 
 /** Satu susunan untuk menu samping di laptop dan halaman Menu di HP. */
@@ -57,7 +58,7 @@ export function menuGroups(role: Role | null): MenuGroup[] {
       title: text.nav.groups.kids,
       items: [MENU.kids, ...when(points, MENU.ranking), ...when(shepherding, MENU.flock), ...when(followUp, MENU.followUp), ...when(cards, MENU.cards)],
     },
-    { title: text.nav.groups.helpers, items: [...when(serviceSchedule, MENU.myRoster, MENU.roster), MENU.helpers, ...when(superadmin, MENU.accounts)] },
+    { title: text.nav.groups.helpers, items: [...when(serviceSchedule, MENU.myRoster, MENU.roster), MENU.helpers, ...when(serviceReport && superadmin, MENU.reportPosts), ...when(superadmin, MENU.accounts)] },
     { title: null, items: [...when(points && superadmin, MENU.closePeriod), MENU.settings] },
   ]
   return groups.filter((group) => group.items.length > 0)

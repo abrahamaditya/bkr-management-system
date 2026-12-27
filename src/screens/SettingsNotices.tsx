@@ -13,7 +13,7 @@ import { text } from '../text/id'
 import { Group } from './Settings'
 
 const copy = text.settings.notices
-const KINDS = ['jadwal', 'besok', 'doa'] as const
+const KINDS = ['jadwal', 'besok', 'doa', 'laporan'] as const
 
 /** NT-1 sampai NT-6 */
 export function Notices() {
@@ -51,7 +51,7 @@ function Choices({ endpoint, settings }: { endpoint: string | null; settings: Pu
   const queries = useQueryClient()
   const toast = useToast()
   const { quietNotices } = useDevicePrefs()
-  const [choices, setChoices] = useState<NoticeChoices>({ jadwal: settings.jadwal, besok: settings.besok, doa: settings.doa })
+  const [choices, setChoices] = useState<NoticeChoices>({ jadwal: settings.jadwal, besok: settings.besok, doa: settings.doa, laporan: settings.laporan })
   const power = useMutation<string, AppError, boolean>({
     mutationFn: async (on) => {
       if (!on) {

@@ -1,8 +1,9 @@
 // Isi laporan disusun sekali di sini, lalu dipakai layar, PDF, dan Excel. Jadi angkanya selalu sama.
-import type { AttendanceReport, KidDays, KidSummary, PointsReport } from '../data/api'
+import type { AttendanceReport, KidDays, KidSummary, PointsReport, ReportFilter, ServiceReportRow } from '../data/api'
 import { AGE_RANGES, ageOn, ageRangeOf } from '../domain/age'
 import { CARD_FILTERS, cardStatus, GROUPS, NO_GROUP } from '../domain/kid'
 import { COUNTED_CATEGORIES, GEMAR_POINTS, type Gemar } from '../domain/points'
+import { rupiah } from '../domain/payments'
 import { attendancePercent } from '../domain/report'
 import { formatMediumDate, formatShortDate } from '../domain/time'
 import { categoryText, text } from '../text/id'
@@ -18,7 +19,8 @@ export interface Mark {
 export type Cell = string | number | null
 export interface Section {
   title: string
-  kind: 'weeks' | 'months' | 'bars'
+  /** 'table' tidak digambar sebagai grafik. Di layar isinya ditulis sebagai daftar. */
+  kind: 'weeks' | 'months' | 'bars' | 'table'
   marks: Mark[]
   /** Tanggal setiap titik di grafik mingguan. */
   dates?: string[]
@@ -33,10 +35,13 @@ export interface Stat {
 export interface Part {
   title: string
   note?: string
+  stats?: Stat[]
   sections: Section[]
 }
 
 const number = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 })
+/** 27 Des 2026, supaya muat satu baris di tabel PDF. */
+const shortWithYear = (date: string) => `${formatShortDate(date)} ${date.slice(0, 4)}`
 const t = text.report
 const stat = (label: string, value: number): Stat => ({ label, value, shown: number.format(value) })
 const mark = (label: string, value: number, more: Partial<Mark> = {}): Mark => ({ label, value, shown: number.format(value), ...more })
@@ -147,6 +152,93 @@ export function kidsPart(kids: KidSummary[], today: string, has: { groups: boole
             bars(t.cards, text.kids.card, t.columns.kids, CARD_FILTERS.map((id) =>
               mark(text.kids.cards[id], count((kid) => cardStatus(kid) === id), { to: `/anak?kartu=${id}` }),
             )),
+          ]
+        : []),
+    ],
+  }
+}
+
+export const reportsIn = (rows: ServiceReportRow[], { from, to, names }: ReportFilter) =>
+  rows.filter((row) => (!from || row.date >= from) && (!to || row.date <= to) && (names.length === 0 || names.includes(row.name)))
+
+const STATUSES = ['belum', 'menunggu', 'penyesuaian', 'ditandatangani'] as const
+
+/** LI-18: persembahan hanya ada kalau yang membuka superadmin. */
+export function serviceReportsPart(rows: ServiceReportRow[], superadmin: boolean): Part {
+  const s = t.service
+  const signed = rows.flatMap((row) => (row.numbers ? [{ ...row, ...row.numbers }] : []))
+  type Signed = (typeof signed)[number]
+  const mean = (items: Signed[], of: (item: Signed) => number) => (items.length > 0 ? Math.round((items.reduce((sum, item) => sum + of(item), 0) / items.length) * 10) / 10 : 0)
+  const sum = (items: Signed[]) => items.reduce((all, item) => all + (item.offering ?? 0), 0)
+  const groups = (of: (item: Signed) => string) => [...new Set(signed.map(of))].sort((a, b) => a.localeCompare(b, 'id', { numeric: true })).map((key) => ({ key, items: signed.filter((item) => of(item) === key) }))
+  const byName = groups((item) => item.name)
+  const byMonth = groups((item) => item.date.slice(0, 7))
+  const halls = signed.filter((item) => item.hall !== null)
+  const money = (title: string, column: string, items: typeof byName, label: (key: string) => string): Section => ({
+    ...bars(title, column, s.offering, items.map(({ key, items: own }) => mark(label(key), sum(own), { shown: rupiah(sum(own)), note: s.reports(own.length) }))),
+  })
+  return {
+    title: text.serviceReport.title,
+    note: rows.length === 0 ? s.none : s.note(signed.length, rows.length),
+    stats:
+      signed.length === 0
+        ? []
+        : [
+            stat(s.kids, mean(signed, (item) => item.kids)),
+            stat(s.companions, mean(signed, (item) => item.companions)),
+            stat(s.helpers, mean(signed, (item) => item.helpers)),
+            stat(s.hall, mean(halls, (item) => item.hall!)),
+            ...(superadmin ? [{ label: s.offering, value: sum(signed), shown: rupiah(sum(signed)) }] : []),
+          ],
+    sections: [
+      ...(rows.length === 0
+        ? []
+        : [
+            bars(s.status, s.columns.status, s.columns.reports, STATUSES.map((id) =>
+              mark(text.serviceReport.status[id], rows.filter((row) => (row.status === 'draf' ? 'belum' : row.status) === id).length, { to: `/kegiatan?laporan=${id}` }),
+            )),
+          ]),
+      ...(signed.length === 0
+        ? []
+        : [
+            {
+              title: s.byName,
+              kind: 'bars' as const,
+              marks: byName.map(({ key, items }) => mark(key, mean(items, (item) => item.kids), { note: s.inApp(number.format(mean(items, (item) => item.present)), items.length) })),
+              columns: [s.columns.service, s.columns.reports, s.columns.kids, s.columns.app],
+              rows: byName.map(({ key, items }) => [key, items.length, mean(items, (item) => item.kids), mean(items, (item) => item.present)]),
+            },
+            bars(s.companionsByName, s.columns.service, s.columns.average, byName.map(({ key, items }) => mark(key, mean(items, (item) => item.companions)))),
+            ...(superadmin ? [money(s.offeringByName, s.columns.service, byName, (key) => key)] : []),
+            // Satu bulan saja sama dengan totalnya.
+            ...(superadmin && byMonth.length > 1 ? [money(s.offeringByMonth, t.columns.month, byMonth, (key) => monthName(key, true))] : []),
+          ]),
+      ...(rows.length === 0
+        ? []
+        : [
+            {
+              title: s.details,
+              kind: 'table' as const,
+              marks: [],
+              columns: [
+                s.columns.date, s.columns.service, s.columns.status, s.columns.kids, s.columns.app, s.columns.gap, s.columns.hall, s.columns.companions, s.columns.helpers,
+                ...(superadmin ? [s.columns.offering] : []), s.columns.signer,
+              ],
+              rows: rows.map(({ date, name, status, present, numbers }): Cell[] => [
+                shortWithYear(date), name, text.serviceReport.status[status], numbers?.kids ?? null, present, numbers ? numbers.kids - present : null, numbers?.hall ?? null, numbers?.companions ?? null,
+                numbers?.helpers ?? null, ...(superadmin ? [numbers?.offering ?? null] : []), numbers?.signer ?? null,
+              ]),
+            },
+          ]),
+      ...(signed.some((item) => item.changes.length > 0)
+        ? [
+            {
+              title: s.changes,
+              kind: 'table' as const,
+              marks: [],
+              columns: [s.columns.date, s.columns.service, s.columns.task, s.columns.planned, s.columns.served],
+              rows: signed.flatMap((item) => item.changes.map((change): Cell[] => [shortWithYear(item.date), item.name, change.task, change.planned.join(', '), change.served.join(', ')])),
+            },
           ]
         : []),
     ],

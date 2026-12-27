@@ -407,8 +407,105 @@ export interface PushSettings {
   jadwal: boolean
   besok: boolean
   doa: boolean
+  laporan: boolean
 }
-export type NoticeChoices = Pick<PushSettings, 'jadwal' | 'besok' | 'doa'>
+export type NoticeChoices = Pick<PushSettings, 'jadwal' | 'besok' | 'doa' | 'laporan'>
+/** 'belum' berarti belum pernah diisi sama sekali. */
+export type ReportStatus = 'belum' | 'draf' | 'menunggu' | 'penyesuaian' | 'ditandatangani'
+export type ReportPost = 'koordinator' | 'wakil' | 'penggerak'
+/** LI-7: jabatan akun ini di satu laporan ibadah. */
+export type ReportRole = ReportPost | 'superadmin' | 'pencatat'
+export interface Servant {
+  /** null untuk nama di luar daftar pembina. */
+  id: string | null
+  name: string
+}
+export interface ReportClass {
+  name: string
+  kids: number | null
+  lesson: string
+  activity: string
+}
+export interface ReportTask {
+  section: string
+  name: string
+  note: string | null
+  /** Nama di jadwal. */
+  planned: Servant[]
+  served: Servant[]
+}
+/** Nama kolomnya sama dengan yang tersimpan di database. */
+export interface ReportContent {
+  classes: ReportClass[]
+  tasks: ReportTask[]
+  /** Anak di ibadah raya (LI-4). */
+  hall: number | null
+  companions: number | null
+  receiver: string
+  remarks: string
+}
+export interface ServiceReport {
+  service: Service
+  /** null kalau akun ini bukan pengurus laporannya. */
+  role: ReportRole | null
+  status: ReportStatus
+  version: number
+  /** null kalau akun ini baru boleh melihatnya setelah ditandatangani (LI-12). */
+  content: ReportContent | null
+  /** Hanya terisi untuk superadmin, termasuk koordinator dan wakilnya (LI-12). */
+  offering: number | null
+  offeringFilled: boolean
+  /** Yang masih perlu disesuaikan. */
+  note: string | null
+  updatedAt: string | null
+  updatedBy: string | null
+  submittedAt: string | null
+  submittedBy: string | null
+  /** Akun ini yang mengirimnya. */
+  mine: boolean
+  signedAt: string | null
+  signer: { name: string; post: ReportRole; strokes?: string } | null
+}
+export interface ServiceReportDetail extends ServiceReport {
+  team: { name: string; post: ReportPost | 'pencatat'; /** Punya akun aktif. */ reached: boolean }[]
+  events: { id: number; at: string; by: string | null; action: 'dikirim' | 'ditandatangani' | 'penyesuaian'; note: string | null }[]
+  people: { id: string; name: string; duties: string[] }[]
+  /** Tanda tangan akun ini yang sudah tersimpan. */
+  signature: string | null
+}
+export interface ServiceReportRow {
+  serviceId: string
+  name: string
+  date: string
+  time: string
+  status: ReportStatus
+  /** LI-14: absennya sudah ditutup dan laporannya belum ditandatangani. */
+  late: boolean
+  /** Anak yang diabsen di aplikasi. */
+  present: number
+  /** null sampai laporannya ditandatangani. */
+  numbers: {
+    kids: number
+    hall: number | null
+    companions: number
+    helpers: number
+    offering: number | null
+    signer: string
+    changes: { task: string; planned: string[]; served: string[] }[]
+  } | null
+}
+export interface ReportAlert {
+  serviceId: string
+  name: string
+  date: string
+  time: string
+  status: ReportStatus
+  note: string | null
+}
+export interface ReportPosts {
+  services: string[]
+  posts: { service: string; post: ReportPost; helperId: string; name: string; reached: boolean }[]
+}
 export interface PushDevice {
   endpoint: string
   p256dh: string
@@ -610,8 +707,26 @@ export function createApi(client: SupabaseClient) {
     savePushDevice: ({ endpoint, p256dh, auth, silent, label }: PushDevice) =>
       call<null>('save_push_device', { p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth, p_silent: silent, p_label: label }),
     removePushDevice: (endpoint: string) => call<null>('remove_push_device', { p_endpoint: endpoint }),
-    saveNoticeChoices: ({ jadwal, besok, doa }: NoticeChoices) => call<null>('save_notice_choices', { p_jadwal: jadwal, p_besok: besok, p_doa: doa }),
+    saveNoticeChoices: ({ jadwal, besok, doa, laporan }: NoticeChoices) =>
+      call<null>('save_notice_choices', { p_jadwal: jadwal, p_besok: besok, p_doa: doa, p_laporan: laporan }),
     sendSampleNotice: (endpoint: string) => call<null>('send_sample_notice', { p_endpoint: endpoint }),
+
+    serviceReport: (serviceId: string) => call<ServiceReportDetail | null>('service_report', { p_service_id: serviceId }),
+    dayServiceReports: (day: string) => call<ServiceReport[]>('day_service_reports', { p_day: day }),
+    serviceReportRows: (scope: string) => call<ServiceReportRow[]>('service_report_rows', { p_scope: scope }),
+    reportAlerts: () => call<ReportAlert[]>('report_alerts'),
+    /** offering null berarti jumlahnya tidak diganti. Hasilnya versi yang baru. */
+    saveServiceReport: (serviceId: string, version: number, content: ReportContent, offering: number | null) =>
+      call<number>('save_service_report', { p_service_id: serviceId, p_version: version, p_content: content, p_offering: offering }),
+    submitServiceReport: (serviceId: string, version: number) => call<null>('submit_service_report', { p_service_id: serviceId, p_version: version }),
+    /** strokes null berarti memakai tanda tangan yang sudah tersimpan. */
+    signServiceReport: (serviceId: string, version: number, strokes: string | null) =>
+      call<null>('sign_service_report', { p_service_id: serviceId, p_version: version, p_strokes: strokes }),
+    adjustServiceReport: (serviceId: string, version: number, note: string) =>
+      call<null>('adjust_service_report', { p_service_id: serviceId, p_version: version, p_note: note }),
+    reportPosts: () => call<ReportPosts>('report_post_list'),
+    setReportPosts: (service: string, posts: Record<ReportPost, string[]>) =>
+      call<null>('set_report_posts', { p_service_name: service, p_koordinator: posts.koordinator, p_wakil: posts.wakil, p_penggerak: posts.penggerak }),
 
     periodSummary: (period: string) => call<PeriodSummary>('period_summary', { p_period: period }),
     /** Hasilnya nama periode yang baru dibuka. */

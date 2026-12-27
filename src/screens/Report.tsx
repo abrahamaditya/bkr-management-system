@@ -1,25 +1,31 @@
 import { useMutation } from '@tanstack/react-query'
 import { Download, FileSpreadsheet, FileText } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
+import { useSession } from '../auth/session'
 import { KidTrio } from '../components/Art'
 import { Chart } from '../components/charts'
 import { Loaded, ScopePicker } from '../components/data'
 import { FilterBar, NoMatch, useFilters, type FilterTools } from '../components/filter'
 import { ErrorNote } from '../components/form'
+import { LongList } from '../components/LongList'
 import { Page } from '../components/Page'
 import { Button, Chip, ChipRow, KeepPeriod, keyStyle, Sheet } from '../components/ui'
 import { branch } from '../config/current'
-import { AppError, type AttendanceReport, type ReportFilter } from '../data/api'
+import { AppError, type AttendanceReport, type ReportFilter, type ServiceReportRow } from '../data/api'
 import { useData, useKids } from '../data/provider'
 import { useAttendanceReport, usePointsReport } from '../data/report'
+import { useReportRows } from '../data/service-report'
 import { describeValue, joinRange, splitRange, type FilterField } from '../domain/filter'
+import { rupiah } from '../domain/payments'
 import { monthRange } from '../domain/report'
-import { formatMediumDate } from '../domain/time'
+import { formatLongDate, formatMediumDate } from '../domain/time'
 import { saveFile } from '../lib/download'
-import { attendanceSections, attendanceStats, kidsPart, kidsTable, monthName, pointsPart, type Part, type ReportFile, type Stat } from '../report/content'
+import { attendanceSections, attendanceStats, kidsPart, kidsTable, monthName, pointsPart, reportsIn, serviceReportsPart, type Part, type ReportFile, type Stat } from '../report/content'
 import { text } from '../text/id'
+import { statusLook } from './ServiceReport'
 
-const { points: hasPoints, groups, cards } = branch.features
+const { points: hasPoints, groups, cards, serviceReport: hasReports } = branch.features
 /** Periode Arcadia melewati pergantian tahun, jadi bulannya disebut dengan tahun. */
 const withYear = hasPoints
 
@@ -54,9 +60,15 @@ function ReportOf({ scope }: { scope: string }) {
   const about = useMemo(() => kids.data && kidsPart(kids.data, today, { groups, cards }), [kids.data, today])
   const earned = hasPoints && points.data ? pointsPart(points.data, scope) : undefined
 
+  const { role } = useSession()
+  const reports = useReportRows(scope)
+  const wanted = JSON.stringify(filter)
+  const rows = useMemo(() => reports.data && reportsIn(reports.data, JSON.parse(wanted) as ReportFilter), [reports.data, wanted])
+  const services = useMemo(() => rows && serviceReportsPart(rows, role === 'superadmin'), [rows, role])
+
   const report = attendance.isPlaceholderData ? undefined : attendance.data
   const file: ReportFile | null =
-    report && about && (earned || !hasPoints)
+    report && about && (earned || !hasPoints) && (services || !hasReports)
       ? {
           title: text.report.file.title(branch.name),
           range: range ? `${text.report.file.scope(scope)}, ${range}` : text.report.file.scope(scope),
@@ -65,6 +77,7 @@ function ReportOf({ scope }: { scope: string }) {
           stats: attendanceStats(report),
           parts: [
             ...(report.services > 0 ? [{ title: text.report.attendanceTitle, sections: attendanceSections(report) }] : []),
+            ...(services && rows!.length > 0 ? [services] : []),
             ...(earned ? [earned] : []),
             about,
           ],
@@ -74,6 +87,8 @@ function ReportOf({ scope }: { scope: string }) {
   return (
     <Page title={text.report.title} actions={<><ScopePicker /><Downloads file={file} scope={scope} filter={filter} /></>}>
       <Loaded query={attendance}>{(data) => <Attendance data={data} scope={scope} tools={tools} stale={attendance.isPlaceholderData} />}</Loaded>
+      {hasReports && <Loaded query={reports}>{() => services && <PartView part={services} />}</Loaded>}
+      {rows && rows.length > 0 && <Details rows={rows} />}
       {hasPoints && <Loaded query={points}>{(data) => <PartView part={pointsPart(data, scope)} />}</Loaded>}
       <Loaded query={kids}>{() => about && <PartView part={about} />}</Loaded>
     </Page>
@@ -127,8 +142,9 @@ const PartView = ({ part }: { part: Part }) => (
   <section aria-label={part.title}>
     <h2 className="mt-10 text-xl leading-tight lg:text-2xl"><KeepPeriod>{part.title}</KeepPeriod></h2>
     <p className="mt-1 text-muted">{part.note}</p>
+    {part.stats && part.stats.length > 0 && <Stats stats={part.stats} />}
     <Cards>
-      {part.sections.map((section) => (
+      {part.sections.filter((section) => section.kind !== 'table').map((section) => (
         <Card key={section.title} title={section.title}>
           <Chart section={section} />
         </Card>
@@ -140,13 +156,52 @@ const PartView = ({ part }: { part: Part }) => (
 const Stats = ({ stats }: { stats: Stat[] }) => (
   <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
     {stats.map((item) => (
-      <div key={item.label} className="card flex flex-col-reverse justify-end px-4 py-3">
+      <div key={item.label} className="card flex flex-col-reverse justify-end px-4 py-3 nth-5:col-span-2 lg:nth-5:col-span-4">
         <dt className="leading-tight font-semibold text-muted">{item.label}</dt>
         <dd className="font-display text-4xl leading-tight font-bold">{item.shown}</dd>
       </div>
     ))}
   </dl>
 )
+
+/** Setiap laporan ditulis lengkap: angkanya, bedanya dengan aplikasi, dan siapa yang digantikan. */
+function Details({ rows }: { rows: ServiceReportRow[] }) {
+  const copy = text.report.service
+  return (
+    <section aria-label={copy.details} className="mt-4">
+      <h3 className="mb-2 text-lg leading-tight">{copy.details}</h3>
+      <ul className="card divide-y-2 divide-line overflow-hidden">
+        <LongList items={rows}>{(row) => {
+          const { icon: Icon, className } = statusLook(row.status)
+          const { numbers } = row
+          return (
+            <li key={row.serviceId}>
+              <Link to={`/kegiatan/${row.serviceId}/laporan`} className="block px-4 py-3 leading-snug hover:bg-canvas">
+                <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <span className="text-lg font-extrabold">{row.name}</span>
+                  <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-sm font-bold ${className}`}><Icon size={16} strokeWidth={2.8} aria-hidden="true" />{text.serviceReport.status[row.status]}</span>
+                </span>
+                <span className="block font-bold text-muted">{formatLongDate(row.date)}</span>
+                {numbers && (
+                  <>
+                    <span className="mt-1 block">{copy.facts(text.kids.count(numbers.kids), row.present, numbers.companions, numbers.helpers)}{numbers.hall !== null && `, ${copy.hallFact(numbers.hall)}`}.</span>
+                    {numbers.offering !== null && <span className="block font-bold">{copy.offeringFact(rupiah(numbers.offering))}</span>}
+                    {numbers.changes.length > 0 && (
+                      <span className="mt-1.5 block">
+                        <span className="block font-bold">{copy.changes}</span>
+                        {numbers.changes.map((change) => <span key={change.task} className="block text-muted">{copy.change(change.task, change.planned.join(', '), change.served.join(', '))}</span>)}
+                      </span>
+                    )}
+                  </>
+                )}
+              </Link>
+            </li>
+          )
+        }}</LongList>
+      </ul>
+    </section>
+  )
+}
 
 const Cards = ({ children }: { children: ReactNode }) => <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">{children}</div>
 const Card = ({ title, wide = false, children }: { title: string; wide?: boolean; children: ReactNode }) => (

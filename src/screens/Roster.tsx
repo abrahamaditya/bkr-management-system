@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router'
 import { useSession } from '../auth/session'
 import { KidTrio } from '../components/Art'
 import { Loaded, useToast } from '../components/data'
-import { ErrorNote, FIELD, Field, NameField, SearchField, TextField } from '../components/form'
+import { FIELD, Field, NameField, SearchField, SheetBar, TextField } from '../components/form'
 import { FilterBar, ListCount, NoMatch, useList } from '../components/filter'
 import { Page } from '../components/Page'
 import { Select } from '../components/picker'
@@ -462,14 +462,6 @@ function CellSheet({ board, month, block, row, day, onClose }: { board: Board; m
     </Sheet>
   )
 }
-
-/** Tombol yang tetap terlihat walaupun isi lembarnya panjang. */
-const SheetBar = ({ error, children }: { error: Parameters<typeof ErrorNote>[0]['error']; children: React.ReactNode }) => (
-  <div className="sticky -bottom-px -mx-6 mt-4 bg-surface px-6 pt-3">
-    <ErrorNote error={error} className="mb-3" />
-    <div className="grid grid-flow-col auto-cols-fr gap-3 pb-2">{children}</div>
-  </div>
-)
 
 function Option({ item, block, checked, onChange }: { item: Candidate; block: RosterBlock; checked: boolean; onChange: () => void }) {
   const { person, times, here, problems } = item

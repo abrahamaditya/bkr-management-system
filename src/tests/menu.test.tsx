@@ -33,7 +33,7 @@ const SIDEBAR: Record<Role, string[][]> = isArcadia
       superadmin: [
         ['', 'Hari Ini', 'Kegiatan', 'Laporan'],
         ['Anak', 'Daftar Anak', 'Penggembalaan', 'Follow Up', 'Kartu Anak'],
-        ['Pembina', 'Jadwal Saya', 'Jadwal Pelayanan', 'Daftar Pembina', 'Akun dan Peran1'],
+        ['Pembina', 'Jadwal Saya', 'Jadwal Pelayanan', 'Daftar Pembina', 'Koordinator Ibadah', 'Akun dan Peran1'],
         ['', 'Pengaturan'],
       ],
     }

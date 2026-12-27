@@ -2,6 +2,7 @@
 import type { PGlite } from '@electric-sql/pglite'
 import type { BranchId } from '../../src/config/branch.ts'
 import accounts from './accounts.json' with { type: 'json' }
+import { runAs } from './database.ts'
 
 const TODAY = '2026-12-27'
 
@@ -162,6 +163,63 @@ export async function seedSecondServices(db: PGlite) {
          select s.id, k.id, 'Manual', $4 from s, public.kids k where k.id = any ($5) and k.created_at < $4`,
         [name, `2026-${day}`, time, `2026-${day} ${time}+07`, KIDS.filter((_, i) => (i * 3 + week + n * 2) % 5 === 0 || (n === 1 && i % 6 === 3)).map(([id]) => id)],
       )
+}
+
+type Named = { id: string | null; name: string }
+interface SampleReport {
+  classes: { name: string; kids: number | null; lesson: string; activity: string }[]
+  tasks: { name: string; served: Named[] }[]
+}
+const SCRIBBLE = 'M180 260L230 120L290 90L300 180L250 280L340 200L400 150L420 240L480 170L540 230L600 160L640 240L720 190L820 210M220 300L520 290L800 300'
+const LESSONS = [['Daniel di Gua Singa', 'Mewarnai singa'], ['Kelahiran Yesus', 'Membuat bintang'], ['Orang Majus', 'Menyanyi bersama']] as const
+
+/** Hanya untuk server dev: laporan Desember dalam semua keadaannya, supaya setiap layarnya bisa dicoba (LI-1 sampai LI-14). */
+export async function seedReports(db: PGlite) {
+  await db.exec("update public.app_settings set reports_from = '2026-12-01'")
+  for (const [service, post, name] of [
+    // Akun contoh pembina hanya Penggerak, karena koordinator dan wakilnya menjadi superadmin (LI-9).
+    ['Ibadah Reguler I', 'koordinator', 'Mikhael Danuarta'], ['Ibadah Reguler I', 'wakil', 'Cornelia Praba'], ['Ibadah Reguler I', 'penggerak', 'Aurelia Mahesti'],
+    ['Ibadah Reguler II', 'koordinator', 'Galuh Permadi'], ['Ibadah Reguler II', 'wakil', 'Hanania Sudarma'], ['Ibadah Reguler II', 'penggerak', 'Mikhael Danuarta'],
+    ['Ibadah Reguler III', 'koordinator', 'Mikhael Danuarta'],
+  ])
+    await db.query('insert into public.report_posts (service_name, post, helper_id) select $1, $2, id from public.helpers where name = $3', [service, post, name])
+  const { rows: helpers } = await db.query<Named>("select id, name from public.helpers where active order by name")
+  const { rows: services } = await db.query<{ id: string; name: string; day: string; present: number; status: string }>(
+    `select s.id, s.name, s.service_date::text as day, (select count(*)::integer from public.attendance a where a.service_id = s.id) as present,
+       case when s.service_date < '2026-12-20' then 'ditandatangani' when s.name = 'Ibadah Reguler I' then 'menunggu' else 'penyesuaian' end as status
+     from public.services s where s.service_date in ('2026-12-06', '2026-12-13', '2026-12-20') and s.name in ('Ibadah Reguler I', 'Ibadah Reguler II') order by s.service_date, s.start_time`,
+  )
+  for (const [n, { id, name, day, present, status }] of services.entries()) {
+    const filler = name === 'Ibadah Reguler I' ? accounts.pembina.id : accounts.superadmin.id
+    await runAs(db, filler, async (tx) => {
+      const { content } = (await tx.query<{ r: { content: SampleReport } }>('select public.service_report($1) as r', [id])).rows[0]!.r
+      const classes = content.classes.map((item, i, all) => {
+        const share = Math.floor(present / all.length) + (i < present % all.length ? 1 : 0)
+        const [lesson, activity] = LESSONS[(n + i) % 3]!
+        return { ...item, kids: share + (i === 0 ? n % 3 : 0), lesson, activity }
+      })
+      const tasks = content.tasks.map((task, i) => ({
+        ...task,
+        served: /^hitung persembahan/i.test(task.name) ? [helpers[n + 3]!, helpers[n + 9]!] : task.served.length > 0 && i % 6 !== 2 ? task.served : [helpers[(n * 5 + i) % helpers.length]!],
+      }))
+      const filled = { ...content, classes, tasks, companions: 4 + (n % 4), hall: n % 2 === 0 ? 2 + n : null, receiver: '', remarks: n === 1 ? 'Pendingin ruangan kelas kecil perlu diservis.' : '' }
+      const { rows } = await tx.query<{ v: number }>('select public.save_service_report($1, 0, $2, $3) as v', [id, JSON.stringify(filled), 850_000 + n * 137_500])
+      const version = rows[0]!.v
+      if (status === 'ditandatangani') return void (await tx.query('select public.sign_service_report($1, $2, $3)', [id, version, SCRIBBLE]))
+      await tx.query('select public.submit_service_report($1, $2)', [id, version])
+    })
+    if (status === 'penyesuaian')
+      await runAs(db, accounts.superadmin.id, async (tx) => {
+        const { version } = (await tx.query<{ r: { version: number } }>('select public.service_report($1) as r', [id])).rows[0]!.r
+        await tx.query('select public.adjust_service_report($1, $2, $3)', [id, version, 'Jumlah anak kelas kecil belum sama dengan catatan di kertas.'])
+      })
+    await db.query(
+      `with moved as (update public.service_reports set updated_at = $2, submitted_at = case when submitted_at is not null then $2::timestamptz end, signed_at = case when signed_at is not null then $2::timestamptz end where service_id = $1)
+       update public.service_report_events set at = $2 where service_id = $1`,
+      [id, `${day} ${name === 'Ibadah Reguler I' ? '09:40' : '11:45'}+07`],
+    )
+  }
+  await db.exec('delete from private.signatures')
 }
 
 /** Hanya untuk server dev: jadwal Januari sudah terbit, dan Februari masih draf supaya Terbitkan bisa dicoba. */

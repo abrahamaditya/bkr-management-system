@@ -211,6 +211,14 @@ export const SaveBar = ({ children }: { children: ReactNode }) => (
   <div className="sticky bottom-0 z-10 -mx-4 mt-6 bg-canvas px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">{children}</div>
 )
 
+/** Tombol di dalam lembar yang tetap terlihat walaupun isinya panjang. */
+export const SheetBar = ({ error, children }: { error: AppError | null; children: ReactNode }) => (
+  <div className="sticky -bottom-px -mx-6 mt-4 bg-surface px-6 pt-3">
+    <ErrorNote error={error} className="mb-3" />
+    <div className="grid grid-flow-col auto-cols-fr gap-3 pb-2">{children}</div>
+  </div>
+)
+
 export function SearchField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   return (
     <label className="flex min-h-14 items-center gap-3 rounded-2xl border-2 border-line bg-surface px-4 focus-within:border-primary">

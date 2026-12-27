@@ -119,7 +119,7 @@ export function AppShell() {
   useScrollPosition()
   // Layar absen dan layar isian memakai bagian bawah HP untuk tombolnya sendiri.
   const { pathname } = useLocation()
-  const focused = /^\/absen\/.|^\/akun\/.|\/(baru|ubah|gabung|atur|tutup-periode)$/.test(pathname)
+  const focused = /^\/absen\/.|^\/akun\/.|^\/kegiatan\/.+\/laporan$|\/(baru|ubah|gabung|atur|tutup-periode)$/.test(pathname)
   return (
     <div className="lg:flex">
       {wide && <SideBar />}

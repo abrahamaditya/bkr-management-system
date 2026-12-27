@@ -22,7 +22,7 @@ export async function createExcel(file: ReportFile, kids: { columns: string[]; r
     [t.file.range, file.range],
     [t.file.through, file.through],
     [t.file.made, file.made],
-    ...file.stats.map((item) => [item.label, item.value]),
+    ...[...file.stats, ...file.parts.flatMap((part) => part.stats ?? [])].map((item) => [item.label, item.value]),
   ]
   const buffer = await writeExcelFile([
     { ...sheet(t.file.summary, [file.title, ''], summary), stickyRowsCount: 0 },

@@ -43,11 +43,11 @@ Arti kolom status:
 | AK-7 | Hanya superadmin yang boleh mengelola data pembina. Di MDL, termasuk menyusun jadwal pelayanan. | Semua | Berubah |
 | AK-8 | Masuk hanya lewat Google. Tidak ada kata sandi di aplikasi ini. | Semua | Berubah |
 | AK-9 | Kakak yang baru pertama kali masuk mengisi nama lengkap, nama panggilan, tanggal lahir, dan alamat, lalu menunggu disetujui superadmin. Selama menunggu, data dirinya masih bisa diperbaiki dan tidak ada data gereja yang terbuka. | Semua | Berubah |
-| AK-10 | Superadmin mengatur peran akun lain dan boleh menambah superadmin. | Semua | Berubah |
-| AK-11 | Superadmin bisa menolak pendaftaran, menonaktifkan akun, dan membukanya lagi. Akun yang dibuka lagi mulai dari Kakak Pembina. Riwayat yang mencatat namanya tetap ada. | Semua | Berubah |
+| AK-10 | Superadmin mengatur peran akun lain dan boleh menambah superadmin. Di MDL, koordinator dan wakil koordinator ibadah juga superadmin (LI-9). | Semua | Berubah |
+| AK-11 | Superadmin bisa menolak pendaftaran, menonaktifkan akun, dan membukanya lagi. Akun yang dibuka lagi mulai dari Kakak Pembina, kecuali kalau masih ditunjuk sebagai koordinator atau wakil koordinator (LI-9). Riwayat yang mencatat namanya tetap ada. | Semua | Berubah |
 | AK-12 | Superadmin pertama ditentukan dari email Google yang diisi saat database cabang disiapkan. Akun itu langsung aktif tanpa menunggu persetujuan. | Semua | Berubah |
 | AK-13 | Alamat dan email kakak hanya bisa dilihat superadmin. | Semua | Berubah |
-| AK-14 | Superadmin tidak bisa mengubah peran atau menonaktifkan akunnya sendiri, supaya selalu ada minimal satu superadmin. | Semua | Berubah |
+| AK-14 | Superadmin tidak bisa mengubah peran atau menonaktifkan akunnya sendiri, supaya selalu ada minimal satu superadmin. Superadmin dari jabatan koordinator tidak dihitung, karena jabatannya bisa dicabut kapan saja. | Semua | Berubah |
 
 Aplikasi lama punya batas sesi 12 jam di kode, tetapi batas itu tidak pernah berlaku untuk petugas yang sudah masuk.
 
@@ -244,6 +244,33 @@ Fitur baru, diminta 24 Desember 2026. Doa persiapan mulai 30 menit sebelum ibada
 | NT-7 | Notifikasi yang gagal terkirim dicoba lagi setelah 2 menit, paling banyak 5 kali. Pengingat doa persiapan tidak dikirim lagi setelah lewat 5 menit dari jam doanya. | MDL | Berubah |
 
 Kakak yang belum menyalakan notifikasi atau belum punya akun disebut namanya di layar Terbitkan, supaya bisa dikabari lewat WhatsApp.
+
+## Laporan ibadah (MDL)
+
+Fitur baru, diminta 27 Desember 2026, menggantikan tiga form kertas: Laporan Ibadah Anak 07.30, Laporan Ibadah Anak 09.30, dan Laporan Pengajuan Persembahan Kasih.
+
+| No. | Aturan | Cabang | Status |
+|---|---|---|---|
+| LI-1 | Setiap ibadah di MDL punya satu laporan yang siap diisi. Menara Doa tidak punya laporan. Arcadia tidak memakai laporan ini. Tanggal, minggu ke berapa, jam, dan nama ibadahnya terisi sendiri. English Service punya laporan sendiri, terpisah dari Reguler di jam yang sama. | MDL | Tetap |
+| LI-2 | Daftar yang melayani terisi dari jadwal yang sudah terbit. Nama di setiap tugas bisa diganti atau dikosongkan. Tugas tambahan dan nama di luar daftar pembina boleh ditulis (JD-2). Jadwal aslinya tidak berubah, jadi pergantiannya tetap terlihat. | MDL | Tetap |
+| LI-3 | Jumlah anak dihitung manual per kelas, beserta pengajaran dan aktivitasnya. Kelasnya mengikuti jadwal ibadah itu, karena istilah di setiap jam ibadah ada yang sama dan ada yang berbeda. Kelas bisa ditambah atau dihapus di laporan. Data anak tetap tanpa kelas (AN-4). | MDL | Tetap |
+| LI-4 | Total Anak adalah jumlah semua kelas. Anak di ibadah raya dicatat terpisah dan tidak ikut dijumlahkan. Tidak ada anak di Zoom, jadi kolomnya dihapus. Total Pembina dihitung dari daftar yang melayani, satu orang sekali. Total Pendamping diketik. | MDL | Tetap |
+| LI-5 | Hitungan manual selalu tampil bersama jumlah absen di aplikasi dan selisihnya. Selisih tidak menghalangi laporan dikirim. Persen hadir setiap anak tetap memakai absen (LP-3). | MDL | Tetap |
+| LI-6 | Persembahan dicatat satu jumlah per ibadah. Nama kakak yang menghitung wajib diisi dan awalnya terisi dari tugas Hitung Persembahan di jadwal. Nama yang menerima uangnya boleh dikosongkan. | MDL | Tetap |
+| LI-7 | Yang mengisi laporan adalah koordinator, wakil koordinator, atau Penggerak ibadah itu, kakak yang dijadwalkan sebagai Pencatat Laporan di tanggal itu, dan superadmin. Isian tersimpan otomatis. Kalau dua HP mengisi laporan yang sama, yang menyimpan belakangan diberi tahu dan tidak menimpa isian yang pertama. | MDL | Tetap |
+| LI-8 | Status laporan: Belum Dilengkapi, Menunggu Tanda Tangan, Masih Perlu Penyesuaian, dan Sudah Ditandatangani. Yang meminta penyesuaian menulis alasannya. | MDL | Tetap |
+| LI-9 | Superadmin menunjuk koordinator, wakil koordinator, dan Penggerak untuk setiap ibadah, karena koordinatornya berbeda di setiap ibadah. Setiap jabatan boleh diisi lebih dari satu kakak, dan satu kakak boleh memegang beberapa ibadah. Koordinator dan wakil koordinator otomatis memegang semua hak superadmin selama menjabat, dan haknya hilang begitu jabatannya dicabut. Penggerak tetap Kakak Pembina. | MDL | Tetap |
+| LI-10 | Laporan ditandatangani koordinator. Kalau berhalangan, wakil koordinator, Penggerak, atau superadmin bisa menandatangani atas namanya sendiri. Yang mengisi dan juga berhak menandatangani bisa langsung menandatanganinya tanpa mengirim dulu. Tanda tangan digambar sekali di HP, lalu dipakai lagi dengan satu tombol. Nama, jabatan, dan waktunya ikut tercatat. Tanda tangan hanya bisa dipakai pemiliknya. | MDL | Tetap |
+| LI-11 | Laporan yang sudah ditandatangani terkunci. Yang berhak menandatangani bisa membukanya lagi dengan alasan. Tanda tangannya gugur, isi lamanya tetap tersimpan, dan laporannya harus ditandatangani ulang. | MDL | Tetap |
+| LI-12 | Jumlah persembahan hanya terlihat superadmin, termasuk koordinator dan wakil koordinator (LI-9). Penggerak dan Pencatat Laporan bisa mengetik jumlahnya. Setelah halamannya ditutup, yang tampil bagi mereka hanya keterangan sudah diisi, dan jumlahnya bisa diketik ulang. Begitu juga di lembar yang diunduh. Angka lainnya terlihat semua kakak setelah laporannya ditandatangani. | MDL | Tetap |
+| LI-13 | Lembar Laporan Ibadah Anak dan lembar Persembahan Kasih dibuat otomatis dari laporannya. Lembar Persembahan Kasih berisi semua ibadah di satu tanggal. Pelayan tidak tanda tangan, jadi kedua lembar hanya memuat tanda tangan koordinator atau penggantinya. | MDL | Tetap |
+| LI-14 | Laporan yang belum ditandatangani setelah absennya ditutup (AB-1) tetap menggantung dan diberi tanda di Hari Ini, Kegiatan, dan Laporan. Koordinator dan wakilnya hanya diingatkan soal ibadahnya sendiri, sedangkan superadmin lain melihat semuanya. Ibadah yang batal dihapus dari Kegiatan oleh superadmin, jadi laporannya tidak ditagih dan tidak ikut hitungan hadir. | MDL | Tetap |
+| LI-15 | Kegiatan yang laporannya sudah ditandatangani tidak bisa dihapus dan tidak bisa diganti nama, tanggal, atau jamnya. | MDL | Tetap |
+| LI-16 | Kalau laporannya belum dikirim saat absen ditutup, Pencatat Laporan di jadwal diingatkan. Kalau tidak ada yang dijadwalkan, yang diingatkan adalah koordinator, wakil koordinator, dan Penggerak. | MDL | Tetap |
+| LI-17 | Koordinator dikabari begitu laporan dikirim. Kalau tidak ada koordinator yang punya akun, wakil koordinator dan Penggerak yang dikabari. Kalau besoknya pukul 18.00 belum ditandatangani, ketiganya diingatkan. Pengisi laporan dikabari kalau laporannya masih perlu penyesuaian. | MDL | Tetap |
+| LI-18 | Menu Laporan di MDL ditambah: persembahan, hitungan manual dan selisihnya dengan absen, pendamping, ibadah raya, jumlah kakak yang melayani, pergantian pelayan, serta laporan yang belum dilengkapi atau belum ditandatangani. Angkanya diambil dari laporan yang sudah ditandatangani. Rupiah mengikuti LI-12. | MDL | Tetap |
+
+Ketiga form memakai nama kelas yang berbeda. Form 07.30: Batita/Balita, Pratama, Madya. Form 09.30: Batita, Balita, Kelas 1 sampai 6. Form persembahan kasih: Batita 1-2, Balita 1-2, Pratama 1-3, Madya 1-3. Jadwal di aplikasi memakai nama yang berbeda lagi, misalnya Kelas Kecil dan Madya 3-4. LI-3 menyamakan semuanya ke jadwal.
 
 ## Pindah data dari aplikasi lama
 

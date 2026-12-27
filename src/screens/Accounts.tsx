@@ -1,4 +1,4 @@
-import { ChevronRight, LockKeyhole } from 'lucide-react'
+import { ChevronRight, LockKeyhole, ShieldCheck } from 'lucide-react'
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Loaded, useToast } from '../components/data'
@@ -11,6 +11,7 @@ import { branch } from '../config/current'
 import type { Account, HelperRecord } from '../data/api'
 import { useAction } from '../data/provider'
 import { useAccounts, useHelpers } from '../data/roster'
+import { useLeads, useReportPosts } from '../data/service-report'
 import { likelyHelpers, type Role } from '../domain/account'
 import { ACCOUNT_FIELDS, ACCOUNT_SORTS, type NamedAccount } from '../domain/lists'
 import { formatMediumDate, jakartaDate } from '../domain/time'
@@ -20,9 +21,11 @@ const copy = text.accounts
 const ROLES: Role[] = ['pembina', 'superadmin']
 
 export function Accounts() {
+  // Ditunggu supaya akun koordinator tidak berpindah kelompok waktu daftarnya sudah tampil.
+  const waiting = useReportPosts().isLoading
   return (
     <Page title={copy.title}>
-      <Loaded query={useAccounts()}>{(all) => <List accounts={all} />}</Loaded>
+      <Loaded query={useAccounts()}>{(all) => !waiting && <List accounts={all} />}</Loaded>
     </Page>
   )
 }
@@ -30,7 +33,11 @@ export function Accounts() {
 const matchesName = (account: NamedAccount, query: string) => `${account.fullName} ${account.nickname}`.toLowerCase().includes(query.toLowerCase())
 
 function List({ accounts }: { accounts: Account[] }) {
-  const named = useMemo(() => accounts.map((account) => ({ ...account, name: account.fullName })), [accounts])
+  const leads = useLeads()
+  const named = useMemo(
+    () => accounts.map((account): NamedAccount => ({ ...account, name: account.fullName, role: leads(account.helperId).length > 0 ? 'superadmin' : account.role })),
+    [accounts, leads],
+  )
   const tools = useList(named, { fields: ACCOUNT_FIELDS, sorts: ACCOUNT_SORTS, match: matchesName })
   const { shown } = tools
   const active = (role: Role) => shown.filter((item) => item.status === 'aktif' && item.role === role)
@@ -134,6 +141,19 @@ function Bio({ account }: { account: Account }) {
   )
 }
 
+/** LI-9: superadmin dari jabatannya, walaupun peran akunnya Kakak Pembina. */
+function LeadNote({ helperId }: { helperId: string }) {
+  const leads = useLeads()(helperId)
+  if (leads.length === 0) return null
+  const posts = leads.map(({ post, service }) => text.reportPosts.postIn(text.serviceReport.signerPosts[post], service)).join(', ')
+  return (
+    <p className="mt-3 flex items-start gap-2 rounded-2xl bg-primary-soft px-3 py-2.5 leading-snug font-bold text-primary">
+      <ShieldCheck size={20} strokeWidth={2.6} aria-hidden="true" className="mt-px shrink-0" />
+      {copy.leads(posts)}
+    </p>
+  )
+}
+
 const NEW = 'baru'
 function firstChoice(account: Account, likely: ReturnType<typeof likelyHelpers<HelperRecord>>) {
   if (account.status === 'aktif') return account.helperId ?? ''
@@ -204,6 +224,7 @@ function Settings({ account, free, names }: { account: Account; free: HelperReco
               {copy.ownRole}
             </p>
           )}
+          {role === 'pembina' && <LeadNote helperId={helper} />}
         </fieldset>
         <Field
           label={copy.helper}
@@ -287,6 +308,7 @@ function Reopen({ account }: { account: Account }): ReactNode {
   return (
     <div className="mt-5">
       <p className="px-1 text-lg">{account.approved ? copy.openBody : copy.openPendingBody}</p>
+      {account.approved && account.helperId && <LeadNote helperId={account.helperId} />}
       <ErrorNote error={open.error} className="mt-4" />
       <Button className="mt-4 w-full" disabled={open.isPending} onClick={() => open.mutate(account.id, { onSuccess: () => toast(copy.opened) })}>
         {copy.open}

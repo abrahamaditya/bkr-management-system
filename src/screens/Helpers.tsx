@@ -13,6 +13,7 @@ import { branch } from '../config/current'
 import type { HelperDetail, HelperRecord } from '../data/api'
 import { useAction, useData } from '../data/provider'
 import { useHelper, useHelpers } from '../data/roster'
+import { useReportPosts } from '../data/service-report'
 import { birthdaysThisMonth } from '../domain/helper'
 import { matchesSearch } from '../domain/kid'
 import { HELPER_SORTS, helperFields } from '../domain/lists'
@@ -118,6 +119,7 @@ export function HelperProfile() {
 function Profile({ detail: { helper, upcoming, leaves } }: { detail: HelperDetail }) {
   const { role } = useSession()
   const number = whatsappNumber(helper.mobile)
+  const posts = useReportPosts().data?.posts.filter((item) => item.helperId === helper.id) ?? []
   const rows: [string, string | null][] = [
     [text.profile.mobile, helper.mobile],
     [text.profile.birthDate, helper.birthDate && formatMediumDate(helper.birthDate)],
@@ -184,6 +186,14 @@ function Profile({ detail: { helper, upcoming, leaves } }: { detail: HelperDetai
                   ))}
                 </ul>
               )}
+            </section>
+          )}
+          {posts.length > 0 && (
+            <section aria-label={text.reportPosts.profile} className="card p-5">
+              <h2 className="text-xl">{text.reportPosts.profile}</h2>
+              <ul className="mt-1 divide-y-2 divide-line">
+                {posts.map(({ service, post }) => <li key={service} className="py-2.5 font-extrabold">{text.reportPosts.postIn(text.serviceReport.posts[post], service)}</li>)}
+              </ul>
             </section>
           )}
           <section aria-label={text.helpers.bio} className="card p-5">

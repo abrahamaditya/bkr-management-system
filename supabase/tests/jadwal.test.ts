@@ -88,7 +88,7 @@ describe.runIf(branch === 'mdl')('Jadwal pelayanan', () => {
       ['English Service III', '11:30', 10],
       ['Ibadah Reguler IV', '13:30', 17],
       ['Ibadah Reguler V', '16:30', 20],
-      ['Ibadah Reguler VI', '18:30', 6],
+      ['Ibadah Reguler VI', '18:30', 8],
     ])
     expect(data.blocks[0]!.rows.map((r) => r.name)).toEqual([
       'Doper', 'Perlengkapan 1', 'Perlengkapan 2', 'Soundman', 'Media', 'Pendoa 1', 'Pendoa 2', 'Usher 1', 'Usher 2', 'Usher 3', 'WL 1', 'WL 2',
@@ -250,17 +250,17 @@ describe.runIf(branch === 'mdl')('Jadwal pelayanan', () => {
       (await t.one<{ r: string }>('superadmin', 'select public.save_roster_row($1, $2, $3, $4, null, null) as r', [id, block.id, section, name])).r
     const rows = async () => (await month()).blocks.find((b) => b.id === block.id)!.rows.map((r) => `${r.section}: ${r.name}`)
     const singer = await save(null, 'PW', 'Singer')
-    await save(null, 'Laporan', 'Pencatat')
-    expect(await rows()).toEqual(['Persiapan: Doper', 'PW: WL 1', 'PW: WL 2', 'PW: Pemusik', 'PW: Singer', 'Pengajaran: Firman', 'Pengajaran: Asisten', 'Laporan: Pencatat'])
+    await save(null, 'Laporan', 'Dokumentasi')
+    expect(await rows()).toEqual(['Persiapan: Doper', 'PW: WL 1', 'PW: WL 2', 'PW: Pemusik', 'PW: Singer', 'Pengajaran: Firman', 'Pengajaran: Asisten', 'Laporan: Hitung Persembahan', 'Laporan: Pencatat Laporan', 'Laporan: Dokumentasi'])
     await run('public.move_roster_row($1, true)', [singer])
     await run('public.move_roster_row($1, true)', [rowOf(await month(), 'Ibadah Reguler VI', 'Firman').id])
-    expect(await rows()).toEqual(['Persiapan: Doper', 'PW: WL 1', 'PW: WL 2', 'PW: Singer', 'PW: Pemusik', 'Pengajaran: Firman', 'Pengajaran: Asisten', 'Laporan: Pencatat'])
+    expect(await rows()).toEqual(['Persiapan: Doper', 'PW: WL 1', 'PW: WL 2', 'PW: Singer', 'PW: Pemusik', 'Pengajaran: Firman', 'Pengajaran: Asisten', 'Laporan: Hitung Persembahan', 'Laporan: Pencatat Laporan', 'Laporan: Dokumentasi'])
     await save(singer, 'Persiapan', 'Backing Vocal')
     expect((await rows()).slice(0, 3)).toEqual(['Persiapan: Doper', 'Persiapan: Backing Vocal', 'PW: WL 1'])
 
     const copy = (await t.one<{ r: string }>('superadmin', "select public.save_roster_block(null, 'Ibadah Reguler VII', '20:00', 'Pasukan 6', null, $1) as r", [block.id])).r
     const added = (await month()).blocks.find((b) => b.id === copy)!
-    expect([added.name, added.time, added.team, added.rows.length]).toEqual(['Ibadah Reguler VII', '20:00', 'Pasukan 6', 8])
+    expect([added.name, added.time, added.team, added.rows.length]).toEqual(['Ibadah Reguler VII', '20:00', 'Pasukan 6', 10])
   })
   it('kegiatan dan absen tidak tersentuh jadwal', async () => {
     await fill(rowOf(await month(), 'Ibadah Reguler I', 'WL 1').id, SUNDAY, [await addHelper('Bagas')])
