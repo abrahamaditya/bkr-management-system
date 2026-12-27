@@ -1,0 +1,15 @@
+node_modules/
+dist/
+dev-dist/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+*.local
+*adminsdk*.json
+# Data anak dari aplikasi lama. src/data tetap ikut.
+/data/
+/backups/
+/tools/**/data/
+/tools/**/backups/

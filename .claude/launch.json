@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "mdl",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:mdl"
+      ],
+      "port": 5173
+    },
+    {
+      "name": "arcadia",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:arcadia"
+      ],
+      "port": 5174
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="%BRANCH_THEME%" />
+    <script>
+      // Sebelum halaman digambar, supaya tema gelap tidak sempat terlihat putih. Selebihnya diatur src/lib/device.ts.
+      var tema = 'auto'
+      try { tema = JSON.parse(localStorage.getItem('bkr-perangkat') || '{}').theme || tema } catch (e) {}
+      addEventListener('error', function (e) {
+        var status = document.querySelector('#root [role=status]')
+        if (status && e.target.tagName === 'SCRIPT') status.textContent = 'Aplikasi belum bisa dibuka. Periksa internet, lalu buka lagi.'
+      }, true)
+      if (tema === 'dark' || (tema === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.theme = 'dark'
+    </script>
+    <link rel="icon" href="/icon-192.png" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>%BRANCH_TITLE%</title>
+  </head>
+  <body>
+    <div id="root">
+      <!-- Terlihat selama aplikasinya diunduh. Tampilannya sama dengan Opening di src/components/Notice.tsx. -->
+      <main class="grid min-h-dvh place-items-center" aria-busy="true">
+        <p role="status" class="px-6 text-center font-display text-xl font-bold text-muted">Membuka aplikasi...</p>
+      </main>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

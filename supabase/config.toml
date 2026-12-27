@@ -1,0 +1,36 @@
+# Supabase lokal di Docker.
+project_id = "absensi-bkr"
+
+[db]
+major_version = 17
+
+[auth]
+# Akun baru dibuat Google saat pertama kali masuk. Aksesnya tetap menunggu superadmin (AK-9).
+enable_signup = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173/**", "http://localhost:5174/**"]
+
+[auth.email]
+enable_signup = false
+
+# Nilainya diisi di supabase/.env, yang tidak ikut ke Git.
+[auth.external.google]
+enabled = true
+client_id = "env(GOOGLE_CLIENT_ID)"
+secret = "env(GOOGLE_CLIENT_SECRET)"
+
+[realtime]
+enabled = false
+
+[storage]
+enabled = false
+
+# Hanya mengirim yang sudah waktunya dan tidak menerima masukan, jadi database memanggilnya tanpa kunci.
+[functions.kirim-notifikasi]
+verify_jwt = false
+
+[edge_runtime]
+enabled = false
+
+[analytics]
+enabled = false

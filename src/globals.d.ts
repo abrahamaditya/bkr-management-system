@@ -1,0 +1,6 @@
+declare const __BRANCH__: import('./config/branch').BranchId
+
+interface ImportMetaEnv {
+  readonly VITE_SUPABASE_KEY?: string
+  readonly VITE_VAPID_PUBLIC_KEY?: string
+}

@@ -1,0 +1,319 @@
+@import 'tailwindcss';
+
+@font-face {
+  font-family: 'Baloo 2';
+  src: url('@fontsource-variable/baloo-2/files/baloo-2-latin-wght-normal.woff2') format('woff2');
+  font-weight: 400 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Nunito';
+  src: url('@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2') format('woff2');
+  font-weight: 200 1000;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --ink: #26244d;
+  --muted: #5f5e80;
+  --line: #e0e3ef;
+  --surface: #ffffff;
+  --success: #0a7740;
+  --success-edge: #06522b;
+  --success-soft: #dcf6e6;
+  --warn: #7a4f00;
+  --warn-soft: #fff0c7;
+  --danger: #c4161c;
+  --danger-edge: #8e0f14;
+  --danger-soft: #ffe4e4;
+  --sun: #ffc93c;
+  --pink: #f58fc0;
+  --pink-deep: #e0147f;
+  --cyan: #4fdcee;
+  --blue-deep: #1560f0;
+  --amber: #f7b02c;
+  --orange-deep: #f0641e;
+  --cross: #5b1a78;
+  --grass: #46c274;
+  --grass-deep: #2fa35c;
+  /* Selalu gelap: wajah anak-anak, teks di atas kuning, kamera, dan tirai di belakang dialog. */
+  --shade: #26244d;
+  /* Teks di atas tombol dan tanda berwarna. */
+  --on-face: #ffffff;
+  /* Kotak pesan yang warnanya berlawanan dengan halaman. */
+  --note: #26244d;
+  --on-note: #ffffff;
+  --edge: #cdd1e3;
+  --quiet: #f0f2f9;
+  --on-quiet: #6f6e90;
+  --silver: #dfe3f2;
+  --silver-edge: #aab1cc;
+  --bronze: #f6bf8d;
+  --bronze-edge: #c67d3d;
+  --sun-edge: #c98f00;
+  --pink-soft: #ffd9ea;
+  --on-pink: #a30d5c;
+  --cyan-soft: #cdf5fa;
+  --on-cyan: #0a5663;
+  --amber-soft: #ffe6b8;
+  --on-amber: #7a4600;
+  --blue-soft: #dfe9ff;
+  --on-blue: #1747a8;
+  --purple-soft: #e9dcf5;
+  --on-purple: #5b1a78;
+  --green-soft: #d5f3e0;
+  --on-green: #0a6236;
+}
+
+[data-branch='mdl'] {
+  --primary: #0b5fdb;
+  /* Untuk berkas yang diunduh. Tidak ikut tema gelap. */
+  --print: #0b5fdb;
+  --primary-edge: #07429b;
+  --primary-soft: #e2eeff;
+  --canvas: #f3f9ff;
+  --sky: #8fd3ff;
+  --cloud: #ffffff;
+}
+[data-branch='arcadia'] {
+  --primary: #b34500;
+  --print: #b34500;
+  --primary-edge: #7c3000;
+  --primary-soft: #ffead9;
+  --canvas: #fff8ef;
+  --sky: #ffc46b;
+  --cloud: #fff3dc;
+}
+
+/* Tema gelap: tombolnya tetap cerah dengan teks gelap, latarnya biru malam. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --ink: #eeedfb;
+  --muted: #aeadca;
+  --line: #373a5e;
+  --surface: #1e2040;
+  --success: #5fd694;
+  --success-edge: #2f9a60;
+  --success-soft: #143c2c;
+  --warn: #ffd27a;
+  --warn-soft: #41330f;
+  --danger: #ff8f8f;
+  --danger-edge: #ffb3b3;
+  --danger-soft: #4a1e2b;
+  --cross: #d9b3f0;
+  --grass: #2b7d4c;
+  --grass-deep: #1f6039;
+  --on-face: #14152e;
+  --note: #eeedfb;
+  --on-note: #1e2040;
+  --edge: #12132b;
+  --quiet: #2a2d52;
+  --on-quiet: #a3a2c2;
+  --silver: #8f96b8;
+  --silver-edge: #646b8d;
+  --bronze: #c98a52;
+  --bronze-edge: #8f5a2b;
+  --pink-soft: #4d1f3a;
+  --on-pink: #ffb0d6;
+  --cyan-soft: #12404a;
+  --on-cyan: #8ceaf7;
+  --amber-soft: #4a3410;
+  --on-amber: #ffd58a;
+  --blue-soft: #1f3466;
+  --on-blue: #b0caff;
+  --purple-soft: #3d2758;
+  --on-purple: #dcbcf7;
+  --green-soft: #17452f;
+  --on-green: #93e8b7;
+}
+:root[data-theme='dark'][data-branch='mdl'] {
+  --primary: #7db2ff;
+  --primary-edge: #3f73c4;
+  --primary-soft: #22386b;
+  --canvas: #13142d;
+  --sky: #234a80;
+  --cloud: #3d6299;
+}
+:root[data-theme='dark'][data-branch='arcadia'] {
+  --primary: #ffa05c;
+  --primary-edge: #b8602a;
+  --primary-soft: #4d2b18;
+  --canvas: #18152a;
+  --sky: #5a3a5e;
+  --cloud: #7b5478;
+}
+
+@theme inline {
+  --font-sans: 'Nunito', ui-rounded, system-ui, sans-serif;
+  --font-display: 'Baloo 2', 'Nunito', ui-rounded, system-ui, sans-serif;
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-surface: var(--surface);
+  --color-canvas: var(--canvas);
+  --color-sky: var(--sky);
+  --color-primary: var(--primary);
+  --color-primary-edge: var(--primary-edge);
+  --color-primary-soft: var(--primary-soft);
+  --color-success: var(--success);
+  --color-success-edge: var(--success-edge);
+  --color-success-soft: var(--success-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-danger: var(--danger);
+  --color-danger-edge: var(--danger-edge);
+  --color-danger-soft: var(--danger-soft);
+  --color-sun: var(--sun);
+  --color-shade: var(--shade);
+  --color-on-face: var(--on-face);
+  --color-note: var(--note);
+  --color-on-note: var(--on-note);
+  --color-quiet: var(--quiet);
+  --animate-slide: slide 260ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  --animate-pop: pop 320ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  --animate-rise: rise 240ms ease-out both;
+  --animate-halo: halo 1.8s ease-out infinite;
+  --animate-sweep: sweep 2.2s ease-in-out infinite alternate;
+  --animate-bob: bob 1.9s ease-in-out infinite alternate;
+  --animate-hop: hop 1.1s ease-in-out infinite;
+  --animate-forward: forward 280ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  --animate-backward: backward 280ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  --animate-confetti: confetti 3.6s linear infinite both;
+
+  @keyframes pop {
+    from { transform: scale(0.7); opacity: 0; }
+  }
+  @keyframes rise {
+    from { transform: translateY(16px); opacity: 0; }
+  }
+  @keyframes slide {
+    from { transform: translateX(100%); }
+  }
+  @keyframes bob {
+    from { transform: translateY(0) rotate(-2deg); }
+    to { transform: translateY(-6px) rotate(2deg); }
+  }
+  @keyframes hop {
+    0%, 55%, 100% { transform: translateY(0); }
+    25% { transform: translateY(-22px); }
+    65% { transform: translateY(-5px); }
+  }
+  @keyframes forward {
+    from { transform: translateX(56px); opacity: 0; }
+  }
+  @keyframes backward {
+    from { transform: translateX(-56px); opacity: 0; }
+  }
+  @keyframes confetti {
+    0% { transform: translateY(-12vh) rotate(0); opacity: 1; }
+    85% { opacity: 1; }
+    100% { transform: translateY(105vh) rotate(var(--spin)); opacity: 0; }
+  }
+  @keyframes halo {
+    from { transform: scale(1); opacity: 0.55; }
+    to { transform: scale(1.45); opacity: 0; }
+  }
+  @keyframes sweep {
+    from { top: 12%; }
+    to { top: 86%; }
+  }
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-canvas font-sans text-base text-ink antialiased;
+    min-height: 100dvh;
+  }
+  h1, h2, h3 {
+    @apply font-display font-bold;
+    text-wrap: balance;
+  }
+  button, a, label { touch-action: manipulation; }
+  button:not(:disabled), [role='button'] { cursor: pointer; }
+  :focus-visible {
+    outline: 3px solid var(--primary);
+    outline-offset: 3px;
+  }
+}
+
+@utility card {
+  @apply rounded-3xl border-2 border-line bg-surface;
+  border-bottom-width: 4px;
+}
+
+/* Tombol tebal: sisi bawahnya hilang saat ditekan. */
+@utility key {
+  @apply inline-flex min-h-12 select-none items-center justify-center gap-2 rounded-2xl px-5 font-display text-lg font-bold;
+  background: var(--key-face);
+  color: var(--key-text, var(--on-face));
+  box-shadow: 0 4px 0 var(--key-edge);
+  margin-bottom: 4px;
+  transition: transform 80ms, box-shadow 80ms;
+  &:active:not(:disabled) {
+    transform: translateY(4px);
+    box-shadow: 0 0 0 var(--key-edge);
+  }
+  &:disabled {
+    opacity: 0.45;
+  }
+}
+
+/* Panel dropdown, kalender, dan jam: naik dari bawah di HP, menempel ke tombolnya di layar lebar. */
+@utility panel {
+  @apply m-0 mt-auto max-h-[80dvh] w-full max-w-none overflow-hidden rounded-t-[2rem] bg-surface p-0 text-ink;
+  &::backdrop {
+    background: color-mix(in srgb, var(--shade) 60%, transparent);
+  }
+  @media (min-width: 40rem) {
+    @apply fixed m-0 w-max max-w-md rounded-2xl border-2 border-line;
+    box-shadow: 0 12px 32px rgb(20 20 60 / 0.22);
+    &::backdrop {
+      background: transparent;
+    }
+  }
+}
+
+/* Penggeser volume. */
+@utility slider {
+  @apply h-11 w-full cursor-pointer appearance-none bg-transparent;
+  &::-webkit-slider-runnable-track {
+    height: 0.75rem;
+    border-radius: 999px;
+    background: linear-gradient(to right, var(--primary) var(--at), var(--line) var(--at));
+  }
+  &::-moz-range-track {
+    height: 0.75rem;
+    border-radius: 999px;
+    background: linear-gradient(to right, var(--primary) var(--at), var(--line) var(--at));
+  }
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: 1.75rem;
+    height: 1.75rem;
+    margin-top: -0.5rem;
+    border-radius: 999px;
+    border: 4px solid var(--primary);
+    background: var(--surface);
+  }
+  &::-moz-range-thumb {
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 999px;
+    border: 4px solid var(--primary);
+    background: var(--surface);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}

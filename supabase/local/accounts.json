@@ -1,0 +1,6 @@
+{
+  "pembina": { "id": "00000000-0000-4000-8000-000000000001", "email": "pembina@contoh.test", "name": "Aurelia Mahesti", "nickname": "Aurel" },
+  "superadmin": { "id": "00000000-0000-4000-8000-000000000002", "email": "superadmin@contoh.test", "name": "Galuh Permadi", "nickname": "Galuh" },
+  "baru": { "id": "00000000-0000-4000-8000-000000000003", "email": "baru@contoh.test", "name": "Nathania Pramesti", "nickname": "Nia" },
+  "menunggu": { "id": "00000000-0000-4000-8000-000000000004", "email": "menunggu@contoh.test", "name": "Jesslyn Ardiwinata", "nickname": "Jess" }
+}
