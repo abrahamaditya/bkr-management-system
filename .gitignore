@@ -8,6 +8,7 @@ coverage/
 !.env.example
 *.local
 *adminsdk*.json
+supabase/.temp/
 # Data anak dari aplikasi lama. src/data tetap ikut.
 /data/
 /backups/

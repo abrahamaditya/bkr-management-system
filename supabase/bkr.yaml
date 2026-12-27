@@ -1,0 +1,7 @@
+# Profil Supabase CLI untuk akun BKR, supaya login akun Supabase lain di laptop yang sama tidak tertimpa.
+# Pakai: npx supabase <perintah> --profile supabase/bkr.yaml. Tokennya disimpan CLI di luar folder ini.
+name: bkr
+api_url: https://api.supabase.com
+dashboard_url: https://supabase.com/dashboard
+project_host: supabase.co
+pooler_host: supabase.com

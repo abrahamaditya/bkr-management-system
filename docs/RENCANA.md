@@ -36,7 +36,7 @@ Angka di kolom terakhir perkiraan kasar untuk menulis kode dan menjalankan tes. 
 
 Fase 2 tidak butuh database, jadi bisa dikerjakan lebih dulu kalau Docker belum siap.
 
-**Urutan sekarang (26 Desember 2026):** rilis ditunda. Fitur, kecepatan, dan keandalan diselesaikan dulu di Supabase lokal, baru kemudian Fase 7 dilanjutkan ke prod.
+**Urutan sekarang (27 Desember 2026):** rilis masih ditunda, tetapi database prod kedua cabang sudah disiapkan dan masih kosong. Fitur, kecepatan, dan keandalan tetap diselesaikan dulu di Supabase lokal.
 
 **Status 26 Desember 2026:** Fase 2 dan Fase 3 selesai. Kode Fase 4 sudah jadi, tetapi belum dicoba di HP dan dengan kartu asli. Fase 5 selesai dan aturan barunya sudah disetujui. Kode Fase 6 sudah jadi, dan aturan hitungnya sudah disetujui. Angkanya belum dicocokkan dengan Google Sheets. Kode Fase 8 sudah jadi dan aturan barunya sudah disetujui. Kode Fase 9 sudah jadi, dan aturannya sudah disetujui, tetapi kartunya belum pernah dicetak. Kode Fase 10 sudah jadi dan aturannya sudah disetujui, tetapi login Google yang sungguhan belum bisa dicoba. Kode Fase 11 sudah jadi dan aturannya sudah disetujui. Kode Fase 12 sudah jadi dan aturannya sudah disetujui, tetapi notifikasinya belum dicoba di HP. Fase 7 sedang berjalan: latihan pindah data pertama cocok semua. Aturan database Fase 3 sampai 6 dan Fase 8 sampai 12 sudah lolos tes di Postgres milik Supabase, dan sejak Fase 13 layarnya juga sudah dibuka di Supabase lokal. Fase 0 selesai: Docker jalan dan semua migrasi masuk ke Supabase lokal. Sisa Fase 1 tercantum di bawah.
 
@@ -50,7 +50,7 @@ Buka Docker Desktop dari Start Menu atau Terminal. Kalau dinyalakan oleh perinta
 
 1. Restart laptop.
 2. Jalankan installer Docker Desktop dengan pilihan Per-user installation dan [Docker VMM](https://docs.docker.com/desktop/features/vmm/). Setelah terbuka, tambahkan folder project ini di Settings > Resources > File sharing. Kalau tidak diizinkan, Rancher Desktop dan Podman juga [didukung Supabase](https://supabase.com/docs/guides/local-development/cli/getting-started).
-3. Buat repo Git untuk folder ini. (Sudah dibuat, belum ada commit.)
+3. Buat repo Git untuk folder ini. (Sudah ada di [GitHub](https://github.com/abrahamaditya/bkr-management-system) sejak 27 Desember 2026. Repo-nya publik, jadi data anak dan backup tidak boleh ditaruh di sana, termasuk sebagai hasil GitHub Actions.)
 4. Kumpulkan bahan dari Anda, tercantum di bagian [Yang saya butuhkan](#yang-saya-butuhkan-dari-anda).
 
 Selesai kalau `docker info` berhasil dan Supabase lokal bisa menyala.
@@ -226,8 +226,8 @@ Yang belum:
 
 - Daftar di laporan belum dibereskan. Perbaikan sebelum rilis dilakukan di aplikasi lama, supaya ikut terbawa di penyalinan terakhir. Setelah rilis, dilakukan di aplikasi baru.
 - Riwayat kartu MDL. Status 772 kartu yang sudah dicetak ikut pindah, tetapi nomor batch-nya tidak ada di Firestore. Tanpa daftar batch lama, batch berikutnya bernomor 1.
-- Kedua project Supabase prod sudah dibuat pada 27 Desember 2026 dan alamatnya sudah dipasang di `src/config/branch.ts`. Tabelnya belum dibuat dan datanya belum dipindahkan.
-- Langkah 4 sampai 6 masih menunggu kunci publishable, login Google, domain, hosting, dan tempat backup.
+- Kedua project Supabase prod sudah berisi tabel, aturan, dan izin akses sejak 27 Desember 2026, dan isinya sudah dicocokkan dengan database lokal. Login lewat email sudah dimatikan. Datanya belum dipindahkan, dan superadmin pertamanya belum diisi.
+- Langkah 4 sampai 6 masih menunggu email superadmin pertama, login Google, domain, hosting, dan tempat backup.
 
 Kalau domainnya tetap sama, cache aplikasi Flutter di HP petugas harus dibersihkan oleh aplikasi baru. Tanpa langkah ini, sebagian HP bisa terus membuka versi lama.
 
@@ -390,7 +390,7 @@ Kodenya selesai 26 Desember 2026. KR-12, KR-13, dan GB-8 sudah disetujui. KR-13 
 | Kartu QR yang beredar untuk uji coba, dan jenis HP yang biasa dipakai petugas | 4 |
 | Akses lihat ke Google Sheets laporan dan Follow Up, termasuk rumus 50% dan cara datanya masuk | 6 |
 | Nama domain kedua cabang dan tempat hosting | 7 |
-| Dua project Supabase dibuat dari akun Anda, dan tempat menyimpan backup | 7 |
+| Tempat menyimpan backup, di luar repo GitHub yang publik | 7 |
 | Nomor HP dan tanggal lahir setiap pembina, ditambah tugas yang bisa diisi untuk MDL | 8 |
 | Ukuran satu kartu yang beredar, serta kertas dan printer yang dipakai | 9 |
 | Daftar batch 1 sampai 5 dari Google Sheets (nomor batch dan ID anak) | 7 |

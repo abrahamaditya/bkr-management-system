@@ -1,4 +1,4 @@
-# Supabase lokal di Docker.
+# Supabase lokal di Docker. Jangan dikirim ke prod dengan config push.
 project_id = "absensi-bkr"
 
 [db]

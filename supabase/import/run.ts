@@ -1,4 +1,4 @@
-// Memindahkan data aplikasi lama ke database baru. Cara pakainya ada di README, bagian "Memindahkan data lama".
+// Memindahkan data aplikasi lama ke database baru. Cara pakainya ada di README, bagian "Importing the old data".
 import { join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
