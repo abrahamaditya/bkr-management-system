@@ -1,0 +1,289 @@
+/* Boneka selalu muncul dari balik tepi: ujung bajunya disembunyikan oleh tepi bawah kartu, baris, atau kotak tempatnya berada.
+   Yang terpotong hanya bagian bawah. Kepala dan tangannya boleh keluar dari kotaknya, jadi pakai clip-path, jangan overflow.
+   Yang disembunyikan sekitar 14% dari gambarnya, sedikit lebih banyak dari gerakan yang paling tinggi. */
+.puppet {
+  display: block;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+.puppet img {
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: auto;
+}
+
+/* Kartu besar Hari Ini, di sudut kanan bawah. */
+.puppet-card,
+.puppet-pair,
+.puppet-free {
+  position: absolute;
+  right: 0.25rem;
+  bottom: -1.2rem;
+  width: 8.75rem;
+}
+@media (width >= 40rem) {
+  .puppet-pair { bottom: -1rem; width: 7.25rem; }
+}
+@media (width < 40rem) {
+  .puppet-free { bottom: -1.05rem; width: 7.75rem; }
+}
+/* Laptop kecil: kolomnya sempit karena ada menu dan panel di sampingnya. */
+@media (64rem <= width < 80rem) {
+  .puppet-free { bottom: -0.9rem; width: 6.5rem; }
+}
+@media (width < 23.4rem) {
+  .puppet-card, .puppet-pair { right: 0; bottom: -0.95rem; width: 6.75rem; }
+  .puppet-free { display: none; }
+}
+
+/* Baris Hari Ini. Bonekanya di kiri, setinggi baris. */
+.puppet-row {
+  position: relative;
+  align-self: stretch;
+  width: 3.75rem;
+  margin-block: -0.625rem;
+}
+.puppet-row img {
+  position: absolute;
+  bottom: -0.65rem;
+  left: 50%;
+  width: 4.6rem;
+  translate: -50% 0;
+}
+
+/* Kotak Kegiatan, di sudut kanan bawah di bawah teksnya. */
+.puppet-tile {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 6.25rem;
+  height: 4.75rem;
+  clip-path: inset(-3rem 0 0 -3rem round 0 0 1.75rem 0);
+}
+/* Di belakang tombol laporan, jadi ujung bajunya tertutup tombol itu. */
+.puppet-tile.puppet-behind {
+  bottom: 3.1rem;
+}
+.puppet-tile img {
+  position: absolute;
+  right: 0.2rem;
+  bottom: -0.72rem;
+  width: 5.25rem;
+}
+@media (width < 40rem) {
+  .puppet-tile img { bottom: -0.62rem; width: 4.5rem; }
+}
+
+/* Angka utama di Rekap, di sudut kanan bawah. */
+.puppet-hero {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 8.5rem;
+  height: 6.5rem;
+  clip-path: inset(-4rem 0 0 -3rem round 0 0 1.75rem 0);
+}
+.puppet-hero img {
+  position: absolute;
+  right: 0.5rem;
+  bottom: -1.05rem;
+  width: 7.5rem;
+}
+
+/* Pilihan ibadah di Jadwal Pelayanan, di bawah namanya. */
+.puppet-choice {
+  position: relative;
+  align-self: stretch;
+  height: 3.75rem;
+  margin: auto -0.25rem -0.5rem;
+  clip-path: inset(-3rem 0 0 0 round 0 0 1.2rem 1.2rem);
+}
+.puppet-choice img {
+  position: absolute;
+  bottom: -0.6rem;
+  left: 50%;
+  width: 4.25rem;
+  translate: -50% 0;
+}
+
+/* Kartu ibadah di jadwal. Bonekanya mengintip dari balik kotak putih di bawahnya. */
+.puppet-panel {
+  align-self: end;
+  justify-self: end;
+  width: 5.9rem;
+  margin: -1.5rem 0.25rem -0.8rem 0;
+}
+
+/* Daftar tanpa kartu: bonekanya diberi kotak sendiri, sedikit lebih kecil dari kotaknya supaya tangannya utuh. */
+.puppet-box {
+  overflow: hidden;
+  border-radius: 1.1rem;
+}
+.puppet-box img {
+  width: 100%;
+  margin-top: 8%;
+}
+
+/* Susunan beberapa boneka (Art.tsx): hanya sisi bawahnya yang terpotong. */
+.puppet-group {
+  overflow: visible;
+  clip-path: inset(-3rem -1.5rem 0 -1.5rem);
+}
+
+/* Yang belum dibuka atau sudah selesai (Hari Ini): tanpa warna, supaya tidak terlihat aktif. */
+.puppet-resting img { filter: grayscale(1) contrast(0.85); opacity: 0.6; }
+
+/* Yang gagal (Trouble.tsx): panggung boneka. Gelembung flanel di atas, boneka dengan benang kusut, lalu tepi panggung berisi tombol. */
+.trouble {
+  --ledge: var(--pop-amber);
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  max-width: 27rem;
+}
+:root[data-theme='dark'] .trouble { --ledge: var(--pop-purple); }
+.trouble > .felt-bubble { min-height: 0; margin-bottom: 1.35rem; padding: 1.5rem 1.6rem 1.6rem; text-align: center; }
+.puppet-trouble {
+  width: clamp(10.5rem, 32dvh, 17rem);
+  margin-bottom: -0.75rem;
+}
+.puppet-trouble > span { display: grid; }
+.puppet-trouble img { grid-area: 1 / 1; }
+/* Sebentar-sebentar melirik benang yang menyangkut di rambutnya. */
+.puppet-trouble img + img { opacity: 0; animation: puppet-glance 6.4s step-end infinite; }
+/* Tepi panggungnya menutupi tangan di dalam boneka, dan menjadi tempat tombol. */
+.trouble-stage {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 1.35rem 1.5rem 1rem;
+  border-radius: 1.8rem 2.1rem 1.9rem 2.2rem / 2rem 1.8rem 2.2rem 1.9rem;
+  background: var(--ledge) url(./felt.webp) 0 0 / 5.25rem;
+  filter: drop-shadow(0 3px 0 color-mix(in srgb, var(--ledge) 78%, #6b4a1c)) drop-shadow(0 7px 7px rgb(60 35 0 / 0.14));
+  font-size: 1.1rem;
+  line-height: 1.55;
+  text-align: center;
+}
+.trouble-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0.55rem;
+  border: 2.5px dashed color-mix(in srgb, var(--ink) 26%, transparent);
+  border-radius: 1.3rem 1.6rem 1.4rem 1.7rem / 1.5rem 1.3rem 1.7rem 1.4rem;
+  pointer-events: none;
+}
+.felt-bubble, .felt-text { background-image: url(./felt.webp); background-size: 5.25rem; }
+.felt-bubble {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 7.5rem;
+  padding: 1.6rem 1.75rem;
+  /* Dipotong dengan gunting, jadi sudutnya tidak persis sama. */
+  border-radius: 2.1rem 1.8rem 2.2rem 1.7rem / 1.9rem 2.2rem 1.8rem 2.1rem;
+  background-color: var(--felt);
+  filter: drop-shadow(0 3px 0 color-mix(in srgb, var(--felt) 72%, #6b4a1c)) drop-shadow(0 7px 7px rgb(60 35 0 / 0.16));
+}
+/* Jahitan jelujur di tepinya. */
+.felt-bubble::before {
+  content: '';
+  position: absolute;
+  inset: 0.55rem;
+  border: 2.5px dashed var(--thread);
+  border-radius: 1.55rem 1.3rem 1.65rem 1.2rem / 1.4rem 1.65rem 1.3rem 1.55rem;
+}
+/* Ekor gelembungnya, menunjuk ke boneka. */
+.felt-bubble::after {
+  content: '';
+  position: absolute;
+  top: calc(100% - 2px);
+  left: calc(50% - 0.4rem);
+  width: 1.9rem;
+  height: 1.35rem;
+  background: inherit;
+  clip-path: polygon(0 0, 100% 0, 38% 100%);
+}
+.felt-text {
+  font-size: 2rem;
+  line-height: 1.12;
+  font-weight: 800;
+  color: transparent;
+  background-color: var(--primary);
+  background-clip: text;
+  filter: drop-shadow(0 1.5px 0 color-mix(in srgb, var(--primary) 62%, #000)) drop-shadow(0 3px 2px rgb(60 35 0 / 0.22));
+}
+@media (forced-colors: active) {
+  .felt-text { background: none; color: CanvasText; filter: none; }
+}
+
+/* Gerakan. Setiap boneka punya gerakan dan tempo sendiri, dan selalu terlihat utuh: tidak ada yang turun lalu muncul lagi.
+   Bagian yang terangkat selalu lebih sedikit dari yang disembunyikan. */
+[class*='move-'] { transform-origin: 50% 100%; transform-box: fill-box; }
+.move-braids { animation: puppet-jump 1.9s ease-in-out infinite; }
+.move-buns { animation: puppet-sway 3.1s ease-in-out infinite; }
+.move-curls { animation: puppet-wave 2.3s ease-in-out infinite; }
+.move-quiff { animation: puppet-nod 2.7s ease-in-out infinite; }
+.move-headband { animation: puppet-lean 4.1s ease-in-out infinite; }
+.move-cap { animation: puppet-salute 3.7s ease-in-out infinite; }
+.move-glasses { animation: puppet-point 2.9s ease-in-out infinite; }
+.move-long { animation: puppet-breathe 4.6s ease-in-out infinite; }
+.move-beanie { animation: puppet-wiggle 3.3s ease-in-out infinite; }
+.move-sad { animation: puppet-sigh 5.2s ease-in-out infinite; }
+
+@keyframes puppet-jump {
+  0%, 50%, 100% { transform: translateY(0) scaleY(1); }
+  8% { transform: translateY(0) scaleY(0.95); }
+  25% { transform: translateY(-8%) scaleY(1.02); }
+  42% { transform: translateY(0) scaleY(0.97); }
+}
+@keyframes puppet-sway {
+  0%, 100% { transform: rotate(-5deg); }
+  50% { transform: rotate(5deg); }
+}
+@keyframes puppet-wave {
+  0%, 40%, 100% { transform: rotate(0); }
+  10%, 30% { transform: rotate(6deg); }
+  20% { transform: rotate(-3deg); }
+}
+@keyframes puppet-nod {
+  0%, 60%, 100% { transform: translateY(0) scaleY(1); }
+  15%, 45% { transform: scaleY(0.95); }
+  30% { transform: translateY(0) scaleY(1.01); }
+}
+@keyframes puppet-lean {
+  0%, 25%, 100% { transform: rotate(0); }
+  40%, 80% { transform: rotate(-7deg); }
+}
+@keyframes puppet-salute {
+  0%, 55%, 100% { transform: translateY(0) rotate(0); }
+  12%, 40% { transform: translateY(-5%) rotate(3deg); }
+}
+@keyframes puppet-point {
+  0%, 55%, 100% { transform: translateY(0) rotate(0); }
+  10%, 30% { transform: translateY(-6%) rotate(5deg); }
+  20%, 42% { transform: translateY(0) rotate(2deg); }
+}
+@keyframes puppet-breathe {
+  0%, 100% { transform: scale(1) rotate(-2deg); }
+  50% { transform: scale(1.05) rotate(2deg); }
+}
+@keyframes puppet-wiggle {
+  0%, 45%, 100% { transform: translateX(0) rotate(0); }
+  10%, 30% { transform: translateX(-4%) rotate(-4deg); }
+  20%, 38% { transform: translateX(4%) rotate(4deg); }
+}
+@keyframes puppet-glance {
+  0%, 74% { opacity: 0; }
+  46%, 88% { opacity: 1; }
+  96% { opacity: 0; }
+}
+@keyframes puppet-sigh {
+  0%, 100% { transform: scaleY(1) rotate(0); }
+  35% { transform: scaleY(1.02) rotate(1.5deg); }
+  60%, 75% { transform: scaleY(0.975) rotate(2.5deg); }
+}

@@ -78,6 +78,31 @@ describe('Anak', () => {
     await expect(t.addKid('   ')).rejects.toThrow(/kids_name_check/)
     await expect(t.db.query(`update public.kids set id = 'ZZZZ-9999' where id = $1`, [id])).rejects.toThrow('id_anak_tetap')
   })
+  it('AN-7 ID baru tidak pernah sama dengan ID yang sudah atau pernah dipakai', async () => {
+    // Dengan setseed, acakan berikutnya selalu sama, jadi ID yang sama pasti terpilih lagi.
+    const add = async (name: string) => {
+      await t.db.query('select setseed(0.25)')
+      return t.addKid(name)
+    }
+    const first = await add('Pemilik ID')
+    const second = await add('Acakan Sama')
+    expect(second).not.toBe(first)
+    // Yang sudah dihapus: kartunya mungkin masih beredar.
+    await t.as('superadmin', 'delete from public.kids where id = $1', [first])
+    const third = await add('Sesudah Dihapus')
+    expect([first, second]).not.toContain(third)
+    // Yang sudah digabung ke data lain.
+    await t.as('superadmin', 'select public.merge_kids($1, $2, 0, 0)', [third, second])
+    expect(await count('kids', 'id = $1', [second])).toBe(0)
+    expect([first, second, third]).not.toContain(await add('Sesudah Digabung'))
+  })
+  it('AN-7 ID yang sedang dipakai mendaftar dikunci sampai tersimpan', async () => {
+    const locks = await t.db.transaction(async (db) => {
+      await db.query('select private.new_kid_id()')
+      return (await db.query<{ n: number }>(`select count(*)::int as n from pg_locks where locktype = 'advisory'`)).rows[0]!.n
+    })
+    expect(locks).toBe(1)
+  })
   it('AN-5 tanggal lahir antara tahun 2000 dan hari ini', async () => {
     const add = (sql: string) => t.as('pembina', `insert into public.kids (name, birth_date) values ('Lahir', ${sql})`)
     await expect(add(`'1999-12-31'`)).rejects.toThrow(/birth_date/)
@@ -115,12 +140,50 @@ describe('Anak', () => {
     await t.db.query('update public.kids set card_printed = true where id = $1', [id])
     await set('pembina', 'card_delivered = true')
   })
-  it('AN-9 menghapus anak ikut menghapus absen dan poinnya', async () => {
-    const kid = await t.addKid('Anak Pergi')
+  it('AN-9 menghapus anak menghapus data dan poinnya, sedangkan absen dan namanya tetap ada di ibadahnya', async () => {
+    const [kid, other] = [await t.addKid('Anak Pergi'), await t.addKid('Anak Tetap')]
+    await t.as('pembina', `update public.kids set birth_date = '2018-03-04', address = 'Jl. Rahasia 9', mobile = '081200001111', guardian_name = 'Ibu Rahasia' where id = $1`, [kid])
     const service = await t.addService('Kegiatan Anak Pergi')
-    await t.record(service, kid)
+    for (const id of [kid, other]) await t.record(service, id)
     await t.as('superadmin', 'delete from public.kids where id = $1', [kid])
-    expect([await count('attendance', 'kid_id = $1', [kid]), await count('kid_points', 'kid_id = $1', [kid])]).toEqual([0, 0])
+    expect([await count('kids', 'id = $1', [kid]), await count('attendance', 'service_id = $1', [service]), await count('kid_points', 'kid_id = $1', [kid])]).toEqual([0, 2, 0])
+    const { r } = await t.one<{ r: { service: { present: number }; present: { kid_id: string }[] } }>('pembina', 'select public.service_attendance($1) as r', [service])
+    expect(r.service.present).toBe(2)
+    expect(r.present.find((item) => item.kid_id === kid)).toMatchObject({ name: 'Anak Pergi', birth_date: '2018-03-04', former: true, method: 'Manual' })
+    expect(r.present.find((item) => item.kid_id === other)).toMatchObject({ name: 'Anak Tetap', former: false })
+    // Selain nama dan tanggal lahir, tidak ada yang tersisa.
+    const { rows } = await t.db.query(`select to_jsonb(f) - 'deleted_at' as r from public.former_kids f where id = $1`, [kid])
+    expect(rows).toEqual([{ r: { id: kid, name: 'Anak Pergi', birth_date: '2018-03-04' } }])
+    // Kartunya tidak bisa dipakai lagi, dan absen lamanya tidak bisa dibatalkan.
+    const next = await t.addService('Kegiatan Sesudahnya')
+    expect(await t.record(next, kid)).toEqual({ result: 'unknown_kid' })
+    await expect(t.as('pembina', 'select public.cancel_attendance($1, $2)', [service, kid])).rejects.toThrow('anak_tidak_ditemukan')
+    expect((await t.one<{ r: boolean }>('pembina', 'select public.cancel_attendance($1, $2) as r', [next, kid])).r).toBe(false)
+  })
+  it('AN-9 kegiatan yang pernah dihadiri anak yang dihapus tetap bisa diubah dan dihapus', async () => {
+    const [kid, other] = [await t.addKid('Anak Pergi Dua'), await t.addKid('Anak Tetap Dua')]
+    const service = await t.addService('Kegiatan Diubah')
+    for (const id of [kid, other]) await t.record(service, id)
+    await t.as('superadmin', 'delete from public.kids where id = $1', [kid])
+    await t.as('pembina', `update public.services set name = 'Menara Doa Diubah' where id = $1`, [service])
+    if (arcadia) expect(await t.points(other)).toMatchObject({ kehadiran: 0, menara_doa: 10 })
+    expect(await count('kid_points', 'kid_id = $1', [kid])).toBe(0)
+    await t.as('superadmin', 'delete from public.services where id = $1', [service])
+    // Namanya tidak disimpan lagi kalau semua ibadahnya sudah tidak ada.
+    expect([await count('attendance', 'kid_id = $1', [kid]), await count('former_kids', 'id = $1', [kid])]).toEqual([0, 0])
+    if (arcadia) expect(await t.points(other)).toMatchObject({ menara_doa: 0 })
+  })
+  it('AN-9 anak yang belum pernah hadir terhapus tanpa sisa, dan nama yang tersimpan hanya bisa dibaca petugas', async () => {
+    const [never, kid] = [await t.addKid('Belum Pernah'), await t.addKid('Pernah')]
+    await t.record(await t.addService('Kegiatan Pernah'), kid)
+    for (const id of [never, kid]) await t.as('superadmin', 'delete from public.kids where id = $1', [id])
+    const seen = async (who: Who) => (await t.as(who, 'select id from public.former_kids where id = any($1)', [[never, kid]])).rows
+    expect(await seen('pembina')).toEqual([{ id: kid }])
+    expect(await seen('stranger')).toEqual([])
+    await expect(seen('anon')).rejects.toThrow('permission denied')
+    for (const sql of [`insert into public.former_kids (id, name) values ('ZZZZ-0001', 'Karangan')`, `update public.former_kids set name = 'Lain'`, 'delete from public.former_kids'])
+      await expect(t.as('superadmin', sql), sql).rejects.toThrow('permission denied')
+    await expect(t.db.query(`insert into public.attendance (service_id, kid_id, method) select id, 'ZZZZ-0001', 'Manual' from public.services limit 1`)).rejects.toThrow('anak_tidak_ditemukan')
   })
   it('catatan perubahan anak hanya menyebut nama kolom', async () => {
     const id = await t.addKid('Catatan')
@@ -168,6 +231,31 @@ describe('Absen', () => {
     expect((await t.record(await t.addService('Lewat', -110), kid)).result).toBe('closed')
     expect((await t.record(await t.addService('Segera', 20), kid)).result).toBe('recorded')
     expect(await count('attendance', 'kid_id = $1', [kid])).toBe(1)
+  })
+  it('AB-15 absen susulan hanya untuk kegiatan yang sudah ditutup, dan tetap sekali per anak', async () => {
+    const kid = await t.addKid('Anak Susulan')
+    const late = async (id: string) => (await t.record(id, kid, 'Manual', 0, 'pembina', true)).result
+    const ended = await t.addService('Susulan', -110)
+    expect(await late(await t.addService('Susulan Besok', 40))).toBe('closed')
+    expect([await late(ended), await late(ended)]).toEqual(['recorded', 'already'])
+    // Kegiatan yang sedang dibuka tetap bisa, misalnya kalau jam mulainya baru saja diubah.
+    expect(await late(await t.addService('Susulan Kini'))).toBe('recorded')
+    expect(await count('attendance', 'kid_id = $1', [kid])).toBe(2)
+    if (arcadia) expect((await t.points(kid))!.kehadiran).toBe(20)
+  })
+  it('KG-11 tanda kehadiran tidak lengkap hanya untuk yang sudah ditutup, dan tercatat di riwayat', async () => {
+    const mark = async (id: string, on: boolean) => {
+      await t.as('pembina', 'update public.services set attendance_incomplete = $2 where id = $1', [id, on])
+      return (await t.db.query<{ on: boolean }>('select attendance_incomplete as on from public.services where id = $1', [id])).rows[0]!.on
+    }
+    const [ended, live] = [await t.addService('Tanda Usai', -110), await t.addService('Tanda Kini')]
+    expect([await mark(ended, true), await mark(live, true)]).toEqual([true, false])
+    expect(await count('audit_log', `action = 'kehadiran_ditandai' and subject = $1`, [ended])).toBe(1)
+    expect(await mark(ended, false)).toBe(false)
+    expect(await count('audit_log', `action = 'kehadiran_ditandai' and subject = $1`, [ended])).toBe(2)
+    await mark(ended, true)
+    await t.as('pembina', `update public.services set service_date = service_date + 7 where id = $1`, [ended])
+    expect((await t.db.query('select attendance_incomplete as on from public.services where id = $1', [ended])).rows).toEqual([{ on: false }])
   })
   it('AB-2, AB-3 sekali per kegiatan, boleh beberapa kegiatan sehari', async () => {
     const kid = await t.addKid('Anak Rajin')
@@ -329,8 +417,11 @@ describe.runIf(arcadia)('Tutup periode Arcadia', () => {
     await t.record(next, kid)
     expect(await t.points(kid, '2026-27')).toMatchObject({ kehadiran: 10, total: 10 })
 
-    // AN-9: menghapus anak tetap boleh dan ikut menghapus riwayat periode lama.
+    // AN-9: menghapus anak tetap boleh. Poin di periode lama ikut terhapus, sedangkan absennya tetap terhitung.
+    const attended = await count('attendance', 'kid_id = $1', [kid])
+    expect(attended).toBeGreaterThan(0)
     await t.as('superadmin', 'delete from public.kids where id = $1', [kid])
     expect(await count('kid_points', 'kid_id = $1', [kid])).toBe(0)
+    expect(await count('attendance', 'kid_id = $1', [kid])).toBe(attended)
   })
 })

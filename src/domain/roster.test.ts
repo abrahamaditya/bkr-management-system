@@ -2,17 +2,20 @@ import { describe, expect, it } from 'vitest'
 import type { Roster } from '../data/api'
 import { rosterTable, rosterText } from '../report/roster'
 import { addDays, shiftMonth } from './calendar'
-import { blocksOn, comingSunday, createBoard, overlaps, sectionsOf } from './roster'
+import { blocksOn, cellsOf, comingSunday, createBoard, overlaps, sectionsOf } from './roster'
+import { rosterFields } from './lists'
 
-const person = (id: string, duties: string[] = [], teams: string[] = [], active = true) => ({ id, name: id, duties, teams, active })
+const person = (id: string, duties: string[] = [], teams: string[] = [], active = true) => ({ id, name: id, nickname: null, duties, teams, active })
 const row = (id: string, duty: string | null = null, section = 'PW') => ({ id, section, name: id, note: null, duty, removed: false })
-const day = (date: string, extra = {}) => ({ day: date, special: false, title: null, dressCode: null, note: null, leaves: [] as string[], ...extra })
+const day = (date: string, extra = {}) => ({ day: date, special: false, title: null, dressCode: null, leaves: [] as string[], ...extra })
 const block = (id: string, time: string, rows: ReturnType<typeof row>[], extra = {}) => ({ id, name: id, time, team: null as string | null, specialDate: null as string | null, removed: false, rows, ...extra })
 const entry = (rowId: string, helperId: string | null, date = '2026-12-06', otherName: string | null = null) => ({ rowId, day: date, helperId, otherName })
 
 const roster: Roster = {
+  made: true,
+  times: [],
   publishedAt: null,
-  days: [day('2026-12-06', { leaves: ['Danu'], dressCode: 'Biru' }), day('2026-12-13', { special: true, title: 'Natal' }), day('2026-12-20', { note: 'Datang lebih awal' })],
+  days: [day('2026-12-06', { leaves: ['Danu'], dressCode: 'Biru' }), day('2026-12-13', { special: true, title: 'Natal' }), day('2026-12-20')],
   blocks: [
     block('Reguler I', '07:30', [row('WL 1', 'WL'), row('WL 2', 'WL'), row('Usher', 'Usher', 'Ibadah')], { team: 'Pasukan 1' }),
     block('Reguler II', '09:30', [row('WL-2', 'WL')]),
@@ -63,10 +66,10 @@ describe('Peringatan', () => {
 })
 
 describe('Memilih petugas', () => {
-  it('JD-4 yang bisa mengisi, tidak bermasalah, satu pasukan, dan paling jarang melayani ada di atas', () => {
+  it('JD-4 yang satu pasukan, tidak bermasalah, dan paling jarang melayani ada di atas, apa pun tugasnya', () => {
     const list = board.candidates(one, one.rows[0]!, '2026-12-06')
-    expect(list.map((item) => item.person.name)).toEqual(['Fani', 'Bagas', 'Citra', 'Danu', 'Gita'])
-    expect(list.map((item) => item.fits)).toEqual([true, true, true, true, false])
+    expect(list.map((item) => item.person.name)).toEqual(['Fani', 'Bagas', 'Danu', 'Gita', 'Citra'])
+    expect(list.map((item) => item.team)).toEqual([true, true, true, false, false])
   })
   it('JD-4 menghitung per ibadah, dan menyebut tugas lain di ibadah yang sama', () => {
     const bagas = board.candidates(one, one.rows[0]!, '2026-12-06').find((item) => item.person.name === 'Bagas')!
@@ -81,16 +84,16 @@ describe('Memilih petugas', () => {
 describe('Yang dibagikan', () => {
   it('teks satu tanggal berisi semua ibadah, dan tugas kosong diberi tanda hubung', () => {
     expect(rosterText(roster, board, roster.days[0]!).split('\n')).toEqual([
-      '*Jadwal Pelayanan Anak*', 'Minggu, 6 Desember 2026', 'Dress code: Biru', '',
+      '*Jadwal Pelayanan Anak*', 'Minggu, 6 Desember 2026', 'Dress Code: Biru', '',
       '*Reguler I, 07.30*', 'WL 1: Bagas, anak', 'WL 2: Danu', 'Usher: Bagas', '',
       '*Reguler II, 09.30*', 'WL-2: Bagas, Citra', '',
       '*English II, 09.30*', 'WL-E: Citra',
     ])
     expect(rosterText(roster, board, roster.days[1]!)).toContain('Natal, Minggu, 13 Desember 2026')
   })
-  it('gambar satu ibadah berisi semua tanggal biasa, dengan catatan untuk hari khusus', () => {
+  it('gambar satu ibadah berisi semua tanggal biasa, dengan keterangan untuk hari khusus', () => {
     const table = rosterTable(roster, board, one, '2026-12')
-    expect(table).toMatchObject({ service: 'Reguler I, 07.30', month: 'Desember 2026', footnotes: ['Datang lebih awal', '13 Desember 2026 memakai jadwal Natal.'] })
+    expect(table).toMatchObject({ service: 'Reguler I, 07.30', month: 'Desember 2026', footnotes: ['13 Desember 2026 memakai jadwal Natal.'] })
     expect(table.columns).toEqual([{ date: '6 Desember', dressCode: 'Biru' }, { date: '20 Desember', dressCode: null }])
     expect(table.sections.map((section) => [section.name, section.rows.map((item) => item.cells)])).toEqual([
       ['PW', [['Bagas, anak', 'Elsa'], ['Danu', '']]],
@@ -107,5 +110,33 @@ describe('Yang dibagikan', () => {
   })
   it('bagian yang sama digabung', () => {
     expect(sectionsOf(one.rows).map((section) => section.name)).toEqual(['PW', 'Ibadah'])
+  })
+})
+
+describe('JD-13 jam yang berbeda di satu tanggal', () => {
+  const moved: Roster = { ...roster, times: [{ blockId: 'Reguler II', day: '2026-12-06', time: '12:00' }, { blockId: 'Reguler I', day: '2026-12-20', time: null }] }
+  const changed = createBoard(moved)
+  const [first, , last] = moved.days
+  it('hanya berlaku di tanggal itu, urut menurut jamnya, dan yang ditiadakan tidak ikut', () => {
+    expect(blocksOn(moved, first!).map((item) => [item.name, item.time])).toEqual([['Reguler I', '07:30'], ['English II', '09:30'], ['Reguler II', '12:00']])
+    expect(blocksOn(moved, last!).map((item) => [item.name, item.time])).toEqual([['Reguler II', '09:30'], ['English II', '09:30']])
+    expect([changed.open(one, '2026-12-06'), changed.open(one, '2026-12-20')]).toEqual([0, 0])
+  })
+  it('JD-3 bentrok dihitung dari jam di tanggal itu', () => {
+    expect(board.assigned(two, two.rows[0]!, '2026-12-06').find((item) => item.name === 'Citra')!.problems).toHaveLength(1)
+    expect(changed.assigned(two, two.rows[0]!, '2026-12-06').find((item) => item.name === 'Citra')!.problems).toEqual([])
+  })
+  it('gambar sebulan memakai jam biasanya dan menyebut tanggal yang berbeda', () => {
+    expect(rosterTable(moved, changed, blocksOn(moved, first!)[2]!, '2026-12')).toMatchObject({
+      service: 'Reguler II, 09.30', footnotes: ['6 Desember 2026 mulai pukul 12.00.', '13 Desember 2026 memakai jadwal Natal.'],
+    })
+    const table = rosterTable(moved, changed, one, '2026-12')
+    expect(table.columns).toHaveLength(1)
+    expect(table.footnotes).toEqual(['13 Desember 2026 memakai jadwal Natal.', '20 Desember 2026 tidak ada ibadah ini.'])
+    expect(rosterText(moved, changed, first!)).toContain('*Reguler II, 12.00*')
+  })
+  it('satu ibadah tetap satu pilihan di filter', () => {
+    const field = rosterFields(cellsOf(moved, changed)).find((item) => item.key === 'layanan')!
+    expect(field.kind === 'choice' && field.choices.map((choice) => choice.label)).toEqual(['Reguler I, 07.30', 'Natal 1, 09.00', 'English II, 09.30', 'Reguler II'])
   })
 })

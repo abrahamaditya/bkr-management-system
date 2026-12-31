@@ -1,11 +1,17 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import type { Roster } from './api'
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { Api, Roster } from './api'
 import { useAction, useData } from './provider'
 
 // Data pembina berisi nomor HP, jadi tidak disimpan di HP. Jadwalnya disimpan karena hanya berisi nama.
+export const helpersQuery = (api: Api) => queryOptions({ queryKey: ['helpers'], queryFn: () => api.helpers() })
 export function useHelpers() {
   const { api } = useData()
-  return useQuery({ queryKey: ['helpers'], queryFn: () => api.helpers() })
+  return useQuery(helpersQuery(api))
+}
+/** PB-8. Tidak disimpan di HP, dan hanya diambil untuk Super Admin. */
+export function useHelperFaith(enabled: boolean) {
+  const { api } = useData()
+  return useQuery({ queryKey: ['helperFaith'], queryFn: () => api.helperFaith(), enabled })
 }
 export function useHelper(id: string) {
   const { api } = useData()

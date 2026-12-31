@@ -6,7 +6,7 @@ export interface BranchConfig {
   appTitle: string
   shortTitle: string
   themeColor: string
-  /** Warna bilah HP di tema gelap. Sama dengan --sky di index.css. */
+  /** Warna bilah HP di tema gelap. Keduanya sama dengan --stage di index.css. */
   themeColorDark: string
   /** Database prod cabang ini. Hanya dipakai hasil build. */
   supabaseUrl: string
@@ -19,6 +19,8 @@ export interface BranchConfig {
     serviceSchedule: boolean
     serviceReport: boolean
     shepherding: boolean
+    /** KG-11 */
+    incompleteAttendance: boolean
   }
 }
 
@@ -28,8 +30,8 @@ export const BRANCHES: Record<BranchId, BranchConfig> = {
     name: 'Arcadia',
     appTitle: 'Absensi BKR Arcadia',
     shortTitle: 'BKR Arcadia',
-    themeColor: '#FFC46B',
-    themeColorDark: '#3B2442',
+    themeColor: '#F9F5EF',
+    themeColorDark: '#19132A',
     supabaseUrl: 'https://jrormguhvscpbkgqrtfc.supabase.co',
     features: {
       scan: false,
@@ -40,6 +42,7 @@ export const BRANCHES: Record<BranchId, BranchConfig> = {
       serviceSchedule: false,
       serviceReport: false,
       shepherding: false,
+      incompleteAttendance: false,
     },
   },
   mdl: {
@@ -47,8 +50,8 @@ export const BRANCHES: Record<BranchId, BranchConfig> = {
     name: 'Modernland',
     appTitle: 'Absensi BKR Modernland',
     shortTitle: 'BKR Modernland',
-    themeColor: '#8FD3FF',
-    themeColorDark: '#112A54',
+    themeColor: '#F1F4FA',
+    themeColorDark: '#12152D',
     supabaseUrl: 'https://vqozaasjzygycttrwjcw.supabase.co',
     features: {
       scan: true,
@@ -59,6 +62,7 @@ export const BRANCHES: Record<BranchId, BranchConfig> = {
       serviceSchedule: true,
       serviceReport: true,
       shepherding: true,
+      incompleteAttendance: true,
     },
   },
 }

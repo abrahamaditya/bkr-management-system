@@ -5,8 +5,13 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { convert, phoneOf } from '../import/convert'
 import { compare, load } from '../import/load'
-import { readExport, type OldAttendance, type OldData, type OldKid, type OldPoints, type OldService } from '../import/read'
+import { dropKids } from '../import/drop'
+import { mergeKids } from '../import/merge'
+import { splitParents, type OldParents } from '../import/parents'
+import { readExport, type OldAttendance, type OldData, type OldHelper, type OldKid, type OldPoints, type OldService } from '../import/read'
 import { writeReport } from '../import/report'
+import { tidyKids, type OldTidy } from '../import/tidy'
+import { seedAroundExport } from '../local/seed'
 import { openDatabase, type TestDatabase } from './harness'
 
 const arcadia = __BRANCH__ === 'arcadia'
@@ -52,6 +57,87 @@ async function move(old: OldData) {
 const attendance = async () =>
   (await t.db.query<{ r: string }>(`select s.legacy_id || ' ' || a.kid_id || ' ' || to_char(a.attended_at at time zone 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS') || ' ' || a.method as r
     from public.attendance a join public.services s on s.id = a.service_id order by 1`)).rows.map((row) => row.r)
+
+const clock = async () => (await t.db.query<{ r: string }>(`select to_char(private.clock() at time zone 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI') as r`)).rows[0]!.r
+
+describe('Server dev dengan DATA_ASLI', () => {
+  it('data anak tetap persis isi ekspornya, dan yang karangan hanya pembina, kegiatan di hari contoh, dan kegiatan dari jadwalnya', async () => {
+    await move(sample())
+    const before = await attendance()
+    await seedAroundExport(t.db, __BRANCH__)
+    expect(await attendance()).toEqual(before)
+    const { rows } = await t.db.query<{ kids: string[]; services: string[]; scheduled: string[] | null; helpers: number }>(`select
+      (select array_agg(id order by id) from public.kids) as kids,
+      (select array_agg(service_date || ' ' || name order by service_date, name) from public.services where legacy_id is null and roster_block is null) as services,
+      (select array_agg(distinct service_date::text order by service_date::text) from public.services where roster_block is not null) as scheduled,
+      (select count(*)::integer from public.helpers) as helpers`)
+    expect(rows[0]).toEqual({
+      kids: [ANDI, BUDI],
+      services: ['2026-12-27 Ibadah Pagi'],
+      // JD-12: hanya di MDL, mulai dari hari contoh.
+      scheduled: arcadia ? null : ['2026-12-27', '2027-01-03', '2027-01-10', '2027-01-17', '2027-01-24', '2027-01-31'],
+      helpers: arcadia ? 12 : 36,
+    })
+    expect(await clock()).toBe('2026-12-27 09:20')
+  })
+  it('kegiatan asli di hari contoh tidak ditambah kegiatan karangan, dan jamnya setelah absen terakhir', async () => {
+    const old = sample()
+    old.services['S-4'] = service('Ibadah Sore', '2026-12-27', '18:30', '2026-27', [{ kidId: ANDI, ...at('2026-12-27', '18:48:00') }])
+    await move(old)
+    const before = await attendance()
+    await seedAroundExport(t.db, __BRANCH__)
+    expect(await attendance()).toEqual(before)
+    const { rows } = await t.db.query<{ name: string }>(`select name from public.services where service_date = '2026-12-27'`)
+    expect(rows).toEqual([{ name: 'Ibadah Sore' }])
+    expect(await clock()).toBe('2026-12-27 18:53')
+  })
+  it('PD-14 pembina asli tidak dicampur pembina karangan, dan akun contohnya memakai pembina yang disebut', async () => {
+    await move({ ...sample(), helpers: HELPERS })
+    await seedAroundExport(t.db, __BRANCH__, { superadmin: 'Kiki Contoh Lestari' })
+    expect(await helpers()).toEqual(HELPERS.map((helper) => helper.name).sort())
+    const { rows } = await t.db.query('select p.role, p.nickname, h.name from public.profiles p left join public.helpers h on h.id = p.helper_id order by p.status, p.role')
+    expect(rows).toEqual(expect.arrayContaining([
+      { role: 'superadmin', nickname: 'Kiki', name: 'Kiki Contoh Lestari' },
+      { role: 'pembina', nickname: 'Aurel', name: null },
+    ]))
+    // Tugas contoh hanya untuk akun yang punya data pembina, dan tidak ada jadwal Desember.
+    const { rows: entries } = await t.db.query<{ day: string }>('select distinct day::text from public.roster_entries')
+    expect(entries).toEqual(arcadia ? [] : [{ day: '2027-01-03' }])
+    await expect(seedAroundExport(t.db, __BRANCH__, { pembina: 'Tidak Ada' })).rejects.toThrow('Pembina untuk akun pembina')
+  })
+})
+
+const HELPERS: OldHelper[] = [
+  { name: 'Kiki Contoh Lestari', nickname: 'Kiki', birthDate: '1999-04-17', teams: arcadia ? [] : ['Pasukan 1', 'English Service'], standing: 'asisten', kom: 'KOM 100', baptized: true, cool: 'Belum' },
+  { name: 'Tono', teams: [] },
+]
+const helpers = async () => (await t.db.query<{ name: string }>('select name from public.helpers order by name')).rows.map((row) => row.name)
+
+describe('Pembina', () => {
+  it('PD-14 pembina.json ikut dipindahkan, dan yang belum lengkap masuk laporan', async () => {
+    const old = { ...sample(), helpers: HELPERS }
+    await move(old)
+    const { rows: saved } = await t.db.query('select h.name, h.nickname, h.birth_date::text as birth, h.teams, h.active, h.standing, f.kom, f.baptized, f.cool from public.helpers h left join public.helper_faith f on f.helper_id = h.id order by h.name')
+    expect(saved).toEqual([
+      { name: 'Kiki Contoh Lestari', nickname: 'Kiki', birth: '1999-04-17', teams: HELPERS[0]!.teams, active: true, standing: 'asisten', kom: 'KOM 100', baptized: true, cool: 'Belum' },
+      { name: 'Tono', nickname: null, birth: null, teams: [], active: true, standing: null, kom: null, baptized: null, cool: null },
+    ])
+    expect((await compare(db, old)).find((check) => check.label === 'Pembina')).toEqual({ label: 'Pembina', old: 2, new: 2, different: 0 })
+    expect(rows(old, 'Pembina belum lengkap')).toEqual([['Tono', null, null]])
+  })
+  it('PD-14 pembina yang sudah ada hanya dilengkapi, tidak ditimpa', async () => {
+    await t.db.query("insert into public.helpers (name, mobile, birth_date) values ('kiki contoh lestari', '081200002222', '1999-05-01')")
+    const old = { ...sample(), helpers: HELPERS }
+    await move(old)
+    const { rows: saved } = await t.db.query("select name, mobile, birth_date::text as birth, teams from public.helpers where name ilike 'kiki%'")
+    expect(saved).toEqual([{ name: 'kiki contoh lestari', mobile: '081200002222', birth: '1999-05-01', teams: HELPERS[0]!.teams }])
+    expect((await compare(db, old)).find((check) => check.label === 'Pembina')!.different).toBe(1)
+  })
+  it('PD-14 pasukan yang tidak ada di format jadwal menghentikan pemindahan', async () => {
+    await expect(move({ ...sample(), helpers: [{ name: 'Tono', teams: ['Pasukan 99'] }] })).rejects.toThrow('Pasukan "Pasukan 99"')
+  })
+})
+
 const titles = (old: OldData) => convert(old).findings.map((finding) => finding.title)
 const rows = (old: OldData, title: string) => convert(old).findings.find((finding) => finding.title === title)?.rows ?? []
 
@@ -88,6 +174,249 @@ describe('Absen', () => {
     const old = sample()
     old.kids[BUDI]!.attendance[1]!.timestamp = 'rusak'
     expect(convert(old).attendance.find((item) => item.legacy_id === 'S-3')!.attended_at).toBe('2026-09-06 10:00:00+07')
+  })
+})
+
+describe('Data dobel yang sudah diputuskan', () => {
+  const [DOBEL, LAIN] = ['CCCC-0003', 'DDDD-0004']
+  /** Budi tercatat tiga kali. S-1 dihadiri dengan dua ID, S-2 hanya dengan ID dobelnya. */
+  const doubled = () => {
+    const old = sample()
+    old.kids[BUDI] = { ...old.kids[BUDI]!, school: '' }
+    old.kids[DOBEL] = kid('Budy Contoh Panjang', { school: 'SD Dobel', attendance: [{ serviceId: 'S-1', ...at('2026-05-03', '10:02:00') }] })
+    old.kids[LAIN] = kid('Budi C.')
+    old.services['S-1']!.attendance.push({ kidId: DOBEL, ...at('2026-05-03', '10:02:00') })
+    old.services['S-2']!.attendance.push({ kidId: DOBEL, ...at('2026-05-10', '18:03:00', 'Scan QR') })
+    old.others.push({ serviceId: 'S-2', kidId: DOBEL })
+    return old
+  }
+  const merges = [{ keep: BUDI, remove: [DOBEL, LAIN, 'EEEE-0005'], fill: { name: 'Budi Contoh Panjang', school: 'SD Dobel' } }]
+
+  it('PD-9 absennya pindah tanpa dihitung dobel, isiannya dilengkapi, dan ID yang digabung hilang', async () => {
+    const old = mergeKids(doubled(), merges)
+    await move(old)
+    expect(await attendance()).toEqual([
+      'S-1 AAAA-0001 2026-05-03 10:01:00 Manual', 'S-1 BBBB-0002 2026-05-03 10:02:00 Manual', 'S-2 AAAA-0001 2026-05-10 18:00:00 Manual', 'S-2 BBBB-0002 2026-05-10 18:03:00 Scan QR',
+      'S-3 BBBB-0002 2026-09-06 10:10:00 Manual',
+    ])
+    const { rows: kids } = await t.db.query('select id, name, school, parent_name from public.kids order by id')
+    expect(kids).toEqual([{ id: ANDI, name: 'Angela Contoh', school: 'SD Contoh', parent_name: 'Ibu Contoh' }, { id: BUDI, name: 'Budi Contoh Panjang', school: 'SD Dobel', parent_name: 'Ibu Contoh' }])
+    expect((await compare(db, old)).filter((check) => check.different > 0)).toEqual([])
+    expect(rows(old, 'Data dobel digabung')).toEqual([[BUDI, 'Budi Contoh Panjang', DOBEL, 'Budy Contoh Panjang', 1, 1], [BUDI, 'Budi Contoh Panjang', LAIN, 'Budi C.', 0, 0]])
+    expect(titles(old)).not.toContain('Absen hanya di global')
+  })
+  it('AN-7 dan PD-9 ID yang digabung tercatat, jadi tidak dipakai anak lain', async () => {
+    await move(mergeKids(doubled(), merges))
+    const { rows: log } = await t.db.query<{ r: string }>(`select action || ' ' || subject || ' ' || coalesce(detail ->> 'dihapus', '-') as r from public.audit_log where action in ('anak_digabung', 'anak_dihapus') order by 1`)
+    expect(log.map((row) => row.r)).toEqual(['anak_digabung BBBB-0002 CCCC-0003', 'anak_digabung BBBB-0002 DDDD-0004', 'anak_dihapus CCCC-0003 -', 'anak_dihapus DDDD-0004 -'])
+  })
+  it('data asalnya tidak ikut berubah', () => {
+    const old = doubled()
+    mergeKids(old, merges)
+    expect(old).toEqual(doubled())
+  })
+  it.skipIf(arcadia)('KR-9 kartu lama masuk riwayat anaknya, dan kartu yang berlaku tetap milik ID yang dipertahankan', async () => {
+    const before = doubled()
+    before.kids[BUDI]!.isPrinted = before.kids[DOBEL]!.isPrinted = before.kids[ANDI]!.isPrinted = true
+    before.batches = [
+      { number: 1, printedOn: '2026-05-10', kids: [{ id: BUDI }, { id: DOBEL }] },
+      { number: 2, printedOn: '2026-09-13', kids: [{ id: ANDI }, { id: DOBEL, reason: 'rusak' }] },
+    ]
+    const old = mergeKids(before, merges)
+    await move(old)
+    const { rows: events } = await t.db.query<{ r: string }>(`select kid_id || ' ' || kind || ' ' || batch_number || ' ' || coalesce(old_kid_id, '-') as r from public.card_events order by id`)
+    expect(events.map((row) => row.r)).toEqual(['BBBB-0002 dicetak 1 -', 'BBBB-0002 dicetak 1 CCCC-0003', 'AAAA-0001 dicetak 2 -', 'BBBB-0002 dicetak_ulang 2 CCCC-0003'])
+    expect((await t.db.query(`select kid_id, number from private.current_cards() order by 1`)).rows).toEqual([{ kid_id: ANDI, number: 2 }, { kid_id: BUDI, number: 1 }])
+    expect((await compare(db, old)).filter((check) => check.different > 0)).toEqual([])
+    expect(titles(old)).not.toContain('Batch dan status kartu')
+  })
+  it('menolak data yang kartunya sudah dicetak digabung ke data yang belum punya kartu', () => {
+    const old = doubled()
+    old.kids[DOBEL]!.isPrinted = true
+    expect(() => mergeKids(old, merges)).toThrow('Pertahankan CCCC-0003')
+  })
+  it('menolak anak yang punya poin, tidak ada, atau tertulis dua kali', () => {
+    const old = doubled()
+    old.kids[DOBEL]!.points = { '2025-26': { kehadiran: 10, totalPoints: 10 } }
+    expect(() => mergeKids(old, merges)).toThrow('punya poin')
+    expect(() => mergeKids(doubled(), [{ keep: 'ZZZZ-9999', remove: [DOBEL] }])).toThrow('tidak ada di data')
+    expect(() => mergeKids(doubled(), [{ keep: BUDI, remove: [DOBEL] }, { keep: DOBEL, remove: [LAIN] }])).toThrow('dua kali')
+  })
+})
+
+describe('Penulisan yang sudah dirapikan', () => {
+  const messy = () => {
+    const old = sample()
+    old.kids[BUDI] = { ...old.kids[BUDI]!, name: 'budi  contoh', parents: 'ibu contoh', address: 'jl contoh no 1', school: '-' }
+    return old
+  }
+  const tidy: OldTidy = {
+    [BUDI]: {
+      name: { from: 'budi contoh', to: 'Budi Contoh' }, parents: { from: 'ibu contoh', to: 'Ibu Contoh' },
+      address: { from: 'jl contoh no 1', to: 'Jalan Contoh No. 1' }, school: { from: '-', to: null },
+    },
+    'ZZZZ-9999': { name: { from: 'tidak ada', to: 'Tidak Ada' } },
+  }
+
+  it('PD-10 isiannya rapi, dan anak lain, nomor HP, tanggal lahir, serta absennya tetap', async () => {
+    const old = tidyKids(messy(), tidy)
+    await move(old)
+    const { rows: kids } = await t.db.query('select id, name, parent_name, address, school, mobile, birth_date::text from public.kids order by id')
+    const same = { mobile: '081200001111', birth_date: '2018-02-03' }
+    expect(kids).toEqual([
+      { id: ANDI, name: 'Angela Contoh', parent_name: 'Ibu Contoh', address: 'Jl. Contoh No. 1', school: 'SD Contoh', ...same },
+      { id: BUDI, name: 'Budi Contoh', parent_name: 'Ibu Contoh', address: 'Jalan Contoh No. 1', school: null, ...same },
+    ])
+    expect((await compare(db, old)).filter((check) => check.different > 0)).toEqual([])
+    expect(await attendance()).toHaveLength(4)
+    expect(rows(old, 'Penulisan dirapikan')).toContainEqual([BUDI, 'Alamat', 'jl contoh no 1', 'Jalan Contoh No. 1'])
+    expect(titles(old)).not.toContain('Perapian dilewati')
+  })
+  it('isian yang sudah diubah orang setelah diperiksa tidak ditimpa', () => {
+    const before = messy()
+    before.kids[BUDI]!.address = 'Pindah Rumah'
+    const old = tidyKids(before, tidy)
+    expect(old.kids[BUDI]).toMatchObject({ name: 'Budi Contoh', address: 'Pindah Rumah' })
+    expect(rows(old, 'Perapian dilewati')).toEqual([[BUDI, 'Alamat', 'Pindah Rumah', 'Jalan Contoh No. 1']])
+  })
+  it('data asalnya tidak ikut berubah, dan nama tidak boleh dikosongkan', () => {
+    const old = messy()
+    tidyKids(old, tidy)
+    expect(old).toEqual(messy())
+    expect(() => tidyKids(old, { [BUDI]: { name: { from: 'budi contoh', to: null } } })).toThrow('tidak boleh kosong')
+  })
+})
+
+describe('Papi, Mami, dan Lainnya', () => {
+  const split: OldParents = { [BUDI]: { from: 'Yuni (Ibu) / Bapak Contoh', papi: 'Bapak Contoh', mami: 'Yuni' }, 'ZZZZ-9999': { from: 'Tidak Ada', papi: 'Tidak Ada' } }
+  const two = () => {
+    const old = sample()
+    old.kids[BUDI]!.parents = 'Yuni (Ibu) /  Bapak Contoh'
+    return old
+  }
+  const saved = async () => (await t.db.query('select id, father_name, mother_name, guardian_name from public.kids order by id')).rows
+
+  it('PD-11 yang sudah dipastikan dipisah, sisanya masuk Lainnya', async () => {
+    const old = splitParents(two(), split)
+    await move(old)
+    expect(await saved()).toEqual([
+      { id: ANDI, father_name: null, mother_name: null, guardian_name: 'Ibu Contoh' },
+      { id: BUDI, father_name: 'Bapak Contoh', mother_name: 'Yuni', guardian_name: null },
+    ])
+    expect((await compare(db, old)).filter((check) => check.different > 0)).toEqual([])
+    expect(rows(old, 'Orang tua dipisah')).toEqual([[BUDI, 'Budi Contoh', 'Yuni (Ibu) / Bapak Contoh', 'Bapak Contoh', 'Yuni', null]])
+    expect(rows(old, 'Orang tua di Lainnya')).toEqual([[ANDI, 'Angela Contoh', 'Ibu Contoh']])
+    expect(two().kids[BUDI]).not.toHaveProperty('split')
+  })
+  it('isian yang sudah berubah tetap di Lainnya, dan nama yang hilang dari daftar menghentikan pemindahan', async () => {
+    const old = two()
+    old.kids[BUDI]!.parents = 'Nama Baru'
+    await move(splitParents(old, split))
+    expect((await saved())[1]).toEqual({ id: BUDI, father_name: null, mother_name: null, guardian_name: 'Nama Baru' })
+    expect(() => splitParents(two(), { [BUDI]: { from: 'Yuni (Ibu) / Bapak Contoh', mami: 'Yuni' } })).toThrow('hilang atau berubah')
+  })
+})
+
+describe('Anak yang sudah diputuskan dihapus', () => {
+  const [CICI, DEDI] = ['CCCC-0003', 'DDDD-0004']
+  const extra = () => {
+    const old = sample()
+    old.kids[CICI] = kid(' Cici  Contoh')
+    old.kids[DEDI] = kid('Dedi Contoh')
+    return old
+  }
+  const kept = (old: OldData, names: Record<string, string> = { [CICI]: 'Cici Contoh' }) => {
+    const after = dropKids(old, names)
+    return [Object.keys(after.kids).includes(CICI), after.dropped!.map((item) => item.kept)]
+  }
+
+  it('PD-12 anaknya hilang, anak dan absen lain tetap, dan ID-nya tidak dipakai lagi (AN-7)', async () => {
+    const old = dropKids(extra(), { [CICI]: 'Cici Contoh', 'ZZZZ-9999': 'Tidak Ada' })
+    await move(sample())
+    const before = await attendance()
+    await t.db.close()
+    t = await openDatabase(__BRANCH__)
+    await move(old)
+    expect((await t.db.query('select id from public.kids order by id')).rows).toEqual([{ id: ANDI }, { id: BUDI }, { id: DEDI }])
+    expect(await attendance()).toEqual(before)
+    expect((await t.db.query(`select subject, detail from public.audit_log where action = 'anak_dihapus'`)).rows).toEqual([{ subject: CICI, detail: { nama: 'Cici Contoh' } }])
+    expect((await compare(db, old)).filter((check) => check.different > 0)).toEqual([])
+    expect(rows(old, 'Anak dihapus')).toEqual([[CICI, 'Cici Contoh']])
+    expect(titles(old)).not.toContain('Penghapusan dilewati')
+    expect(extra().kids).toHaveProperty(CICI)
+  })
+  it('PD-12 anak hasil gabungan juga bisa dihapus, dan catatan gabungannya tetap ada', async () => {
+    const old = dropKids(mergeKids(extra(), [{ keep: CICI, remove: [DEDI] }]), { [CICI]: 'Cici Contoh' })
+    await move(old)
+    expect((await t.db.query('select id from public.kids order by id')).rows).toEqual([{ id: ANDI }, { id: BUDI }])
+    expect((await compare(db, old)).filter((check) => check.different > 0)).toEqual([])
+    expect(rows(old, 'Data dobel digabung')).toEqual([[CICI, 'Cici Contoh', DEDI, 'Dedi Contoh', 0, 0]])
+    expect((await t.db.query(`select subject from public.audit_log where action = 'anak_dihapus' order by 1`)).rows).toEqual([{ subject: CICI }, { subject: DEDI }])
+  })
+  it('PD-12 yang pernah hadir tidak terhapus, di mana pun absennya tercatat', () => {
+    const inKid = extra()
+    inKid.kids[CICI]!.attendance = [{ serviceId: 'S-1', ...at('2026-05-03', '10:01:00') }]
+    const inService = extra()
+    inService.services['S-3']!.attendance = [{ kidId: CICI, ...at('2026-09-06', '10:01:00') }]
+    const inOthers = extra()
+    inOthers.others = [{ serviceId: 'S-3', kidId: CICI }]
+    for (const old of [inKid, inService, inOthers]) expect(kept(old)).toEqual([true, ['Sudah pernah hadir']])
+    expect(rows(dropKids(inKid, { [CICI]: 'Cici Contoh' }), 'Penghapusan dilewati')).toEqual([[CICI, 'Cici Contoh', 'Sudah pernah hadir']])
+  })
+  it('PD-12 yang kartunya sudah dicetak, punya poin, atau namanya sudah berbeda tidak terhapus', () => {
+    const printed = extra()
+    printed.kids[CICI]!.isPrinted = true
+    const inBatch = extra()
+    inBatch.batches = [{ number: 1, printedOn: '2026-05-10', kids: [{ id: CICI }] }]
+    const points = extra()
+    points.kids[CICI]!.points = { '2025-26': { kehadiran: 10, totalPoints: 10 } }
+    expect(kept(printed)).toEqual([true, ['Kartunya sudah dicetak']])
+    expect(kept(inBatch)).toEqual([true, ['Kartunya sudah dicetak']])
+    expect(kept(points)).toEqual([true, ['Sudah punya poin']])
+    expect(kept(extra(), { [CICI]: 'Nama Lain' })).toEqual([true, ['Namanya sudah berbeda dari yang diperiksa']])
+    expect(kept(extra())).toEqual([false, [null]])
+  })
+})
+
+describe.skipIf(arcadia)('Batch kartu dari Google Sheets', () => {
+  const printed = () => {
+    const old = sample()
+    old.kids[ANDI]!.isPrinted = old.kids[ANDI]!.isDelivered = old.kids[BUDI]!.isPrinted = true
+    old.batches = [
+      { number: 1, printedOn: '2026-05-10', kids: [{ id: ANDI }, { id: BUDI }] },
+      { number: 2, printedOn: '2026-09-13', kids: [{ id: BUDI, reason: 'hilang' }] },
+    ]
+    return old
+  }
+  it('KR-3 dan KR-9 batch, isinya, dan riwayat kartu ikut pindah, dan batch berikutnya melanjutkan nomornya', async () => {
+    const old = printed()
+    await move(old)
+    const { rows: found } = await t.db.query<{ r: string }>(
+      `select number || ' ' || (printed_at at time zone 'Asia/Jakarta')::date || ' ' || p.kid_id || ' ' || coalesce(p.reason, '-') as r from public.card_batches b join public.card_prints p on p.batch_id = b.id order by 1`,
+    )
+    expect(found.map((row) => row.r)).toEqual(['1 2026-05-10 AAAA-0001 -', '1 2026-05-10 BBBB-0002 -', '2 2026-09-13 BBBB-0002 hilang'])
+    const { rows: events } = await t.db.query<{ r: string }>(`select kid_id || ' ' || kind || ' ' || batch_number || ' ' || coalesce(actor::text, 'tanpa petugas') as r from public.card_events order by id`)
+    expect(events.map((row) => row.r)).toEqual(['AAAA-0001 dicetak 1 tanpa petugas', 'BBBB-0002 dicetak 1 tanpa petugas', 'BBBB-0002 dicetak_ulang 2 tanpa petugas'])
+    expect((await t.db.query<{ n: number }>('select private.next_batch_number() as n')).rows[0]!.n).toBe(3)
+    expect((await compare(db, old)).filter((check) => check.different > 0)).toEqual([])
+  })
+  it('status kartu yang tidak cocok dengan daftar batch dilaporkan', () => {
+    const old = printed()
+    old.kids[BUDI]!.isPrinted = false
+    expect(rows(old, 'Batch dan status kartu')).toEqual([[BUDI, 'Budi Contoh', 'Ada di batch, tetapi belum tercatat dicetak']])
+    old.kids[BUDI]!.isPrinted = true
+    old.batches = [{ number: 1, printedOn: '2026-05-10', kids: [{ id: ANDI }] }]
+    expect(rows(old, 'Batch dan status kartu')).toEqual([[BUDI, 'Budi Contoh', 'Sudah dicetak, tetapi tidak ada di batch mana pun']])
+  })
+  it.each([
+    ['nomor yang melompat', (old: OldData) => (old.batches![1]!.number = 3), 'berurutan'],
+    ['tanggal yang mundur', (old: OldData) => (old.batches![1]!.printedOn = '2026-05-09'), 'tanggal cetaknya salah'],
+    ['anak yang tidak dikenal', (old: OldData) => (old.batches![0]!.kids[0]!.id = 'CCCC-0003'), 'tidak ada di data'],
+    ['anak yang tertulis dua kali', (old: OldData) => (old.batches![0]!.kids[1]!.id = ANDI), 'dua kali'],
+  ])('menolak %s', (_, damage, message) => {
+    const old = printed()
+    damage(old)
+    expect(() => convert(old)).toThrow(message)
   })
 })
 
@@ -269,7 +598,7 @@ describe('Pengaman', () => {
     if (arcadia) old.kids[ANDI]!.points = { '2026-27': { kehadiran: 30, hafalan: 10, totalPoints: 40 } }
     await move(old)
     await t.db.exec(`
-      update public.kids set name = 'Lain', parent_name = 'Lain' where id = '${ANDI}';
+      update public.kids set name = 'Lain', guardian_name = 'Lain' where id = '${ANDI}';
       update public.services set start_time = '11:00' where legacy_id = 'S-3';
       update public.attendance a set kid_id = '${ANDI}' from public.services s where s.id = a.service_id and s.legacy_id = 'S-3';
       ${arcadia ? 'update public.kid_points set kehadiran = 20, hafalan = 20;' : 'update public.kids set card_printed = true;'}`)
@@ -298,6 +627,28 @@ describe('Pengaman', () => {
         }).map(([name, data]) => writeFile(join(folder, `${name}.json`), JSON.stringify({ meta: { projectId: project, creationTime: 1798118580 }, data }))))
       await write(arcadia ? 'absensi-bkr-arcadia-prod' : 'absensi-bkr-modernland-p-f768c')
       expect(await readExport(root, __BRANCH__)).toEqual({ ...old, others: [{ serviceId: 'S-1', kidId: ANDI }] })
+      await writeFile(join(folder, 'gabung-anak.json'), JSON.stringify({ merges: [{ keep: BUDI, remove: [ANDI] }] }))
+      expect(Object.keys((await readExport(root, __BRANCH__)).kids)).toEqual([BUDI])
+      // Yang dicocokkan isian setelah digabung.
+      await writeFile(join(folder, 'gabung-anak.json'), JSON.stringify({ merges: [{ keep: BUDI, remove: [ANDI], fill: { school: 'sd gabungan' } }] }))
+      await writeFile(join(folder, 'rapikan-anak.json'), JSON.stringify({ kids: { [BUDI]: { school: { from: 'sd gabungan', to: 'SD Gabungan' } } } }))
+      expect((await readExport(root, __BRANCH__)).kids[BUDI]!.school).toBe('SD Gabungan')
+      await writeFile(join(folder, 'orang-tua.json'), JSON.stringify({ kids: { [BUDI]: { from: 'Ibu Contoh', mami: 'Ibu Contoh' } } }))
+      expect((await readExport(root, __BRANCH__)).kids[BUDI]!.split).toEqual({ father_name: null, mother_name: 'Ibu Contoh', guardian_name: null })
+      await rm(join(folder, 'orang-tua.json'))
+      // Yang dicocokkan nama setelah dirapikan.
+      await writeFile(join(folder, 'rapikan-anak.json'), JSON.stringify({ kids: { [BUDI]: { name: { from: 'Budi Contoh', to: 'Budi Rapi' } } } }))
+      await writeFile(join(folder, 'hapus-anak.json'), JSON.stringify({ kids: { [BUDI]: 'Budi Rapi' } }))
+      expect((await readExport(root, __BRANCH__)).dropped).toEqual([{ id: BUDI, name: 'Budi Rapi', kept: 'Sudah pernah hadir' }])
+      await rm(join(folder, 'hapus-anak.json'))
+      await writeFile(join(folder, 'kehadiran-tidak-lengkap.json'), JSON.stringify({ services: { 'S-1': '2026-01-01 09:00 Contoh' } }))
+      expect((await readExport(root, __BRANCH__)).incomplete).toEqual({ 'S-1': '2026-01-01 09:00 Contoh' })
+      await rm(join(folder, 'kehadiran-tidak-lengkap.json'))
+      await writeFile(join(folder, 'pembina.json'), JSON.stringify({ localAccounts: { superadmin: 'Tono' }, helpers: [{ name: 'Tono' }] }))
+      expect(await readExport(root, __BRANCH__)).toMatchObject({ helpers: [{ name: 'Tono' }], localAccounts: { superadmin: 'Tono' } })
+      await rm(join(folder, 'pembina.json'))
+      await rm(join(folder, 'gabung-anak.json'))
+      await rm(join(folder, 'rapikan-anak.json'))
       await move(old)
       await writeReport(join(root, 'laporan.xlsx'), old, await compare(db, old), convert(old).findings)
       expect((await readFile(join(root, 'laporan.xlsx'))).subarray(0, 2).toString()).toBe('PK')
@@ -308,6 +659,6 @@ describe('Pengaman', () => {
     }
   })
   it('data contoh yang bersih tidak menghasilkan daftar selain yang memang ada', () => {
-    expect(titles(sample())).toEqual(['Absen dipulihkan', 'Absen dobel'])
+    expect(titles(sample())).toEqual(['Absen dipulihkan', 'Absen dobel', 'Orang tua di Lainnya'])
   })
 })

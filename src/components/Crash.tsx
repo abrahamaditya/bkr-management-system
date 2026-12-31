@@ -1,7 +1,7 @@
 import { Component, useState, type ReactNode } from 'react'
-import { forgetSaved } from '../data/cache-key'
+import { forgetSaved, OUTBOX_KEY } from '../data/cache-key'
 import { text } from '../text/id'
-import { KidTrio } from './Art'
+import { Trouble } from './Trouble'
 import { Button } from './ui'
 
 const happens = (target: EventTarget, name: string, limitMs: number) =>
@@ -27,34 +27,55 @@ async function startOver() {
   location.reload()
 }
 
-/** Tanpa ini, satu galat di satu halaman mengosongkan seluruh layar. */
-export class Crash extends Component<{ children: ReactNode }, { error: unknown }> {
+/** Tanpa ini, satu galat di satu halaman mengosongkan seluruh layar. whole: seluruh aplikasinya yang galat, jadi menunya juga tidak ada. */
+export class Crash extends Component<{ whole?: boolean; children: ReactNode }, { error: unknown }> {
   state = { error: null }
   static getDerivedStateFromError = (error: unknown) => ({ error: error ?? 'null' })
+  /** Galatnya sendiri ditulis React ke konsol. Di server dev, halamannya pulih begitu kodenya diperbaiki. */
+  componentDidCatch() {
+    import.meta.hot?.on('vite:afterUpdate', () => location.reload())
+  }
   render() {
-    return this.state.error === null ? this.props.children : <Broken error={this.state.error} />
+    return this.state.error === null ? this.props.children : <Broken whole={this.props.whole} />
   }
 }
 
-function Broken({ error }: { error: unknown }) {
+/** Dibaca langsung, karena halaman ini juga dipakai kalau bagian aplikasi yang lain yang galat. */
+function unsentCount() {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(OUTBOX_KEY) ?? '[]')
+    return Array.isArray(saved) ? saved.length : 0
+  } catch {
+    return 0
+  }
+}
+
+function Broken({ whole }: { whole?: boolean }) {
   const [busy, setBusy] = useState(false)
+  const [unsent] = useState(unsentCount)
   return (
-    <div role="alert" className="mx-auto flex min-h-[80dvh] max-w-md flex-col items-center justify-center px-6 text-center">
-      <KidTrio className="w-52" />
-      <h1 className="mt-5 text-3xl leading-tight">{text.crash.title}</h1>
-      <p className="mt-2 mb-6 text-lg text-muted">{text.crash.body}</p>
-      <Button
-        disabled={busy}
-        onClick={() => {
-          setBusy(true)
-          void startOver()
-        }}
+    <div role="alert" className={`grid place-items-center px-5 pt-6 ${whole ? 'min-h-dvh pb-6' : 'flex-1 pb-(--foot) max-lg:min-h-[80dvh]'}`}>
+      <Trouble
+        title={text.crash.title}
+        body={
+          <>
+            <p>{text.crash.body}</p>
+            {unsent > 0 && <p className="font-bold">{text.crash.unsent(unsent)}</p>}
+          </>
+        }
       >
-        {busy ? text.login.opening : text.crash.reload}
-      </Button>
-      {/* Bukan Link, karena aplikasinya dimulai lagi dari awal. */}
-      <a href="/" className="mt-2 min-h-11 content-center px-4 font-bold text-primary">{text.attend.toToday}</a>
-      <p className="mt-4 max-w-full text-sm wrap-break-word text-muted">{String(error).slice(0, 200)}</p>
+        <Button
+          disabled={busy}
+          onClick={() => {
+            setBusy(true)
+            void startOver()
+          }}
+        >
+          {busy ? text.crash.reloading : text.crash.reload}
+        </Button>
+        {/* Bukan Link, karena aplikasinya dimulai lagi dari awal. */}
+        <a href="/" className="min-h-11 content-center px-4 font-bold underline decoration-2 underline-offset-4">{text.crash.home}</a>
+      </Trouble>
     </div>
   )
 }

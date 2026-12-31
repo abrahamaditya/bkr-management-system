@@ -1,20 +1,38 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { text } from '../text/id'
-import { KidTrio } from './Art'
+import { picture } from './Puppet'
+import { Trouble } from './Trouble'
 
 export const Notice = ({ title, body, children }: { title: string; body: string; children?: ReactNode }) => (
-  <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center px-6 text-center">
-    <KidTrio className="w-56" />
-    <h1 className="mt-5 text-3xl leading-tight">{title}</h1>
-    <p className="mt-2 mb-6 text-lg text-muted">{body}</p>
-    {children}
+  <main className="grid min-h-dvh place-items-center px-5 py-8">
+    <Trouble title={title} body={body}>{children}</Trouble>
   </main>
 )
 
+const SLOW_MS = 8000
+/** true kalau yang ditunggu lebih lama dari biasanya. */
+export function useSlow() {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SLOW_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  return slow
+}
+
+/** Lanjutan layar pembuka di index.html, dengan gaya dari sana. Gerakannya diteruskan, jadi pergantiannya tidak terlihat. */
 export const Opening = () => (
-  <main className="grid min-h-dvh place-items-center" aria-busy="true">
-    <p role="status" className="font-display text-xl font-bold text-muted">
-      {text.login.opening}
-    </p>
+  <main
+    className="opening"
+    aria-busy="true"
+    ref={(screen) => screen?.getAnimations?.({ subtree: true }).forEach((move) => { move.startTime = 0 })}
+  >
+    <img alt="" src={picture('curls')} />
+    <div>
+      <svg aria-hidden="true">
+        <rect width="100%" height="100%" rx="17" pathLength="180" />
+      </svg>
+      <p role="status">{useSlow() ? text.login.openingSlow : text.login.opening}</p>
+    </div>
   </main>
 )

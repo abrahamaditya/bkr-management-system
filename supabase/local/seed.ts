@@ -1,6 +1,7 @@
 // Data karangan untuk server dev dan tes layar. Jamnya selalu mulai dari Minggu, 27 Desember 2026 pukul 09.20.
 import type { PGlite } from '@electric-sql/pglite'
 import type { BranchId } from '../../src/config/branch.ts'
+import type { LocalAccounts } from '../import/read.ts'
 import accounts from './accounts.json' with { type: 'json' }
 import { runAs } from './database.ts'
 
@@ -57,33 +58,58 @@ const HELPERS: [string, string[]][] = [
   ['Pasukan 5', ['Yemima Kusuma', 'Zefanya Dirgantara', 'Adriel Natakusuma', 'Beatrice Sanjaya', 'Clement Wiradarma', 'Dorothea Lukito']],
   ['English Service', ['Edgar Mulyana', 'Felicia Hardiman', 'Gideon Pramudya', 'Harriet Salim', 'Isaac Tanuwijaya', 'Joanna Widjojo']],
 ]
+/** Yang panggilannya berbeda dari nama depannya. */
+const NICKNAMES: Record<string, string> = { [accounts.pembina.name]: accounts.pembina.nickname, 'Dorothea Lukito': 'Thea', 'Fabianus Laksana': 'Fabi', 'Hanania Sudarma': 'Nia', 'Oktavian Purwita': 'Okta', 'Xaverius Bintara': 'Vero' }
+const STANDINGS = ['pembina', 'pembina', 'pembina', 'asisten', 'asisten', 'aktivis']
+/** PB-8. Orang kelima di setiap pasukan belum diisi. */
+const FAITH: ([kom: string, baptized: boolean, cool: string] | null)[] = [['KOM 200', true, 'Youth'], ['KOM 100', true, 'JC'], ['Belum', true, 'Anak'], ['KOM Junior', false, 'Belum'], null, ['KOM 100', true, 'Umum']]
 const DUTIES = [['WL', 'Singer', 'Firman'], ['Pemusik', 'Soundman'], ['Doa', 'Firman'], ['Usher', 'Asisten'], ['Media', 'Perlengkapan', 'Soundman'], ['Laporan', 'Asisten', 'Usher']]
 
-/** Jam database berjalan dari 09.20 dan mengulang setiap 90 menit, jadi selalu ada absen yang sedang buka. */
-export const useSampleClock = (db: PGlite) =>
+/** Jam database berjalan dari 09.20 (atau dari `start`) dan mengulang setiap 90 menit, jadi selalu ada absen yang sedang buka. */
+export const useSampleClock = (db: PGlite, start = '09:20') =>
   db.exec(`
     create or replace function private.clock() returns timestamptz language sql stable set search_path = '' as $$
-      select timestamptz '${TODAY} 09:20+07'
+      select timestamptz '${TODAY} ${start}+07'
         + make_interval(secs => mod(extract(epoch from now() - timestamptz '${new Date().toISOString()}'), 5400)::double precision)
     $$;`)
+
+/** Satu akun yang menunggu persetujuan. */
+const seedWaiting = (db: PGlite) =>
+  db.query(
+    `insert into public.profiles (user_id, full_name, nickname, birth_date, address, requested_at)
+     values ($1, $2, $3, coalesce((select birth_date from public.helpers where name = $2), '1998-05-02'), 'Jl. Contoh No. 40, Tangerang', '2026-12-26 19:05+07')`,
+    [accounts.menunggu.id, accounts.menunggu.name, accounts.menunggu.nickname],
+  )
+
+/** Akun contohnya memakai pembina asli, supaya Jadwal Saya dan Penggembalaan bisa dibuka. */
+async function linkAccounts(db: PGlite, names: LocalAccounts) {
+  for (const role of ['pembina', 'superadmin'] as const) {
+    const name = names[role]
+    if (!name) continue
+    const { affectedRows } = await db.query(
+      `update public.profiles p set helper_id = h.id, full_name = h.name, nickname = coalesce(h.nickname, split_part(h.name, ' ', 1))
+       from public.helpers h where h.name = $2 and p.user_id = $1`,
+      [accounts[role].id, name],
+    )
+    if (!affectedRows) throw new Error(`Pembina untuk akun ${role} di pembina.json tidak ada di daftarnya`)
+  }
+}
 
 async function seedHelpers(db: PGlite, branch: BranchId) {
   const people = HELPERS.slice(0, branch === 'mdl' ? 6 : 2).flatMap(([team, names]) => names.map((name, i) => ({ team, name, duties: DUTIES[i]! })))
   const ids = new Map<string, string>()
   for (const [i, { team, name, duties }] of people.entries()) {
     const { rows } = await db.query<{ id: string }>(
-      'insert into public.helpers (name, mobile, birth_date, duties, teams, active) values ($1, $2, $3, $4, $5, $6) returning id',
-      [name, i % 9 === 4 ? null : `0813000${2000 + i * 41}`, `${1980 + ((i * 7) % 26)}-${String(((i * 5) % 12) + 1).padStart(2, '0')}-${String(((i * 11) % 28) + 1).padStart(2, '0')}`, branch === 'mdl' ? duties : [], branch === 'mdl' ? [team] : [], i !== 11],
+      'insert into public.helpers (name, mobile, birth_date, duties, teams, active, standing, nickname) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id',
+      [name, i % 9 === 4 ? null : `0813000${2000 + i * 41}`, `${1980 + ((i * 7) % 26)}-${String(((i * 5) % 12) + 1).padStart(2, '0')}-${String(((i * 11) % 28) + 1).padStart(2, '0')}`, branch === 'mdl' ? duties : [], branch === 'mdl' ? [team] : [], i !== 11, branch === 'mdl' ? STANDINGS[i % 6] : null, i % 6 === 4 ? null : (NICKNAMES[name] ?? name.split(' ')[0])],
     )
     ids.set(name, rows[0]!.id)
+    const faith = branch === 'mdl' && FAITH[i % 6]
+    if (faith) await db.query('insert into public.helper_faith (helper_id, kom, baptized, cool) values ($1, $2, $3, $4)', [rows[0]!.id, ...faith])
   }
   for (const { id, name } of [accounts.pembina, accounts.superadmin])
     await db.query('update public.profiles set helper_id = $2 where user_id = $1', [id, ids.get(name)])
-  await db.query(
-    `insert into public.profiles (user_id, full_name, nickname, birth_date, address, requested_at)
-     values ($1, $2, $3, (select birth_date from public.helpers where name = $2), 'Jl. Contoh No. 40, Tangerang', '2026-12-26 19:05+07')`,
-    [accounts.menunggu.id, accounts.menunggu.name, accounts.menunggu.nickname],
-  )
+  await seedWaiting(db)
   if (branch !== 'mdl') return
 
   const { rows: tasks } = await db.query<{ id: string; section: string; duty: string; position: number; team: string | null; block: string }>(
@@ -106,10 +132,10 @@ async function seedHelpers(db: PGlite, branch: BranchId) {
      select row_id, day, helper_id from jsonb_to_recordset($1::jsonb) as e(row_id uuid, day date, helper_id uuid)`,
     [JSON.stringify(entries)],
   )
-  await db.exec(`insert into public.roster_days (day, dress_code, note) values
-    ('2026-12-06', 'Biru', null), ('2026-12-13', 'Merah putih', null), ('2026-12-20', 'Bebas rapi', null),
-    ('${TODAY}', 'Colorful', 'Doa persiapan 30 menit sebelum ibadah.')`)
+  await db.exec(`insert into public.roster_days (day, dress_code) values
+    ('2026-12-06', 'Biru'), ('2026-12-13', 'Merah putih'), ('2026-12-20', 'Bebas rapi'), ('${TODAY}', 'Colorful')`)
   await db.query('insert into public.helper_leaves (helper_id, day) values ($1, $2)', [ids.get('Priskila Wardhana'), TODAY])
+  await db.exec("insert into public.roster_months (month, made_at) values ('2026-12-01', '2026-11-20 19:00+07')")
   await publish(db, '2026-12-01')
 }
 
@@ -153,7 +179,7 @@ const seedFlocks = async (db: PGlite) => {
   )
 }
 
-/** Hanya untuk server dev: beberapa anak pernah ikut dua ibadah dalam sehari, supaya angka penggembalaan bervariasi. */
+/** Hanya untuk server dev: beberapa anak pernah ikut dua ibadah dalam sehari, supaya angka penggembalaan bervariasi. Ditambah tiga ibadah khusus untuk Rekap. */
 export async function seedSecondServices(db: PGlite) {
   for (const [week, day] of SUNDAYS.entries())
     for (const [n, [name, time]] of ([['Ibadah Reguler II', '09:30'], ['Ibadah Reguler III', '11:30']] as const).entries())
@@ -163,6 +189,13 @@ export async function seedSecondServices(db: PGlite) {
          select s.id, k.id, 'Manual', $4 from s, public.kids k where k.id = any ($5) and k.created_at < $4`,
         [name, `2026-${day}`, time, `2026-${day} ${time}+07`, KIDS.filter((_, i) => (i * 3 + week + n * 2) % 5 === 0 || (n === 1 && i % 6 === 3)).map(([id]) => id)],
       )
+  for (const [n, [name, time]] of ([['Ibadah KKR Reguler I', '09:00'], ['Ibadah KKR Reguler II', '11:00'], ['KKR English Service II', '11:00']] as const).entries())
+    await db.query(
+      `with s as (insert into public.services (name, service_date, start_time) values ($1, '2026-11-14', $2) returning id)
+       insert into public.attendance (service_id, kid_id, method, attended_at)
+       select s.id, k.id, case when k.card_printed then 'Scan QR' else 'Manual' end, $3 from s, public.kids k where k.id = any ($4) and k.created_at < $3`,
+      [name, time, `2026-11-14 ${time}+07`, KIDS.filter((_, i) => (n < 2 ? i % 2 === n : i % 5 === 2)).map(([id]) => id)],
+    )
 }
 
 type Named = { id: string | null; name: string }
@@ -222,7 +255,38 @@ export async function seedReports(db: PGlite) {
   await db.exec('delete from private.signatures')
 }
 
-/** Hanya untuk server dev: jadwal Januari sudah terbit, dan Februari masih draf supaya Terbitkan bisa dicoba. */
+/**
+ * Hanya untuk server dev yang memakai ekspor aplikasi lama (DATA_ASLI). Ekspornya tidak berisi jadwal, dan pembinanya hanya ada kalau ada pembina.json.
+ * Kalau pembinanya asli, tidak ada pembina dan jadwal Desember karangan. Yang karangan tinggal beberapa tugas Januari untuk dua akun contohnya.
+ * Yang ditambahkan di sini tidak pernah menyangkut anak: tidak ada absen, uang, gembala, atau isi laporan karangan.
+ * Kalau ekspornya sudah berisi hari contoh, kegiatannya dibiarkan apa adanya dan jamnya mulai setelah absen terakhir di hari itu.
+ */
+export async function seedAroundExport(db: PGlite, branch: BranchId, names: LocalAccounts = {}) {
+  const { rows } = await db.query<{ start: string }>(
+    `select to_char(least(timestamp '${TODAY} 22:00', greatest(timestamp '${TODAY} 09:20', max(a.attended_at at time zone 'Asia/Jakarta') + interval '5 minutes')), 'HH24:MI') as start
+     from public.attendance a join public.services s on s.id = a.service_id where s.service_date = $1`,
+    [TODAY],
+  )
+  await useSampleClock(db, rows[0]!.start)
+  const real = await db.query('select 1 from public.helpers limit 1')
+  if (real.rows.length > 0) {
+    await linkAccounts(db, names)
+    await seedWaiting(db)
+  } else await seedHelpers(db, branch)
+  await db.query(
+    `insert into public.services (name, service_date, start_time)
+     select name, $1, start_time from public.services
+     where service_date = (select max(service_date) from public.services where extract(isodow from service_date) = 7 and service_date < $1)
+       and not exists (select 1 from public.services where service_date = $1) order by start_time, name`,
+    [TODAY],
+  )
+  if (branch !== 'mdl') return
+  await seedUpcoming(db)
+  // Kegiatan lama tidak ditagih laporannya.
+  await db.query('update public.app_settings set reports_from = $1', [TODAY])
+}
+
+/** Hanya untuk server dev: jadwal Januari sudah terbit, dan Februari belum dibuat supaya Buat jadwal dan Terbitkan bisa dicoba. */
 export async function seedUpcoming(db: PGlite) {
   for (const [day, block, task, account] of [
     ['2027-01-03', 'Ibadah Reguler I', 'WL 1', accounts.pembina],
@@ -231,17 +295,16 @@ export async function seedUpcoming(db: PGlite) {
     ['2027-01-03', 'Ibadah Reguler II', 'WL 1', accounts.superadmin],
     ['2027-01-03', 'Ibadah Reguler II', 'Doper', accounts.superadmin],
     ['2027-01-03', 'Ibadah Reguler IV', 'Pemusik', accounts.superadmin],
-    ['2027-02-07', 'Ibadah Reguler I', 'WL 1', accounts.pembina],
-    ['2027-02-07', 'Ibadah Reguler II', 'WL 2', accounts.superadmin],
-    ['2027-02-14', 'Ibadah Reguler I', 'Pendoa 1', accounts.pembina],
   ] as const)
     await db.query(
       `insert into public.roster_entries (row_id, day, helper_id)
        select r.id, $1, p.helper_id from public.roster_rows r join public.roster_blocks b on b.id = r.block_id, public.profiles p
-       where b.name = $2 and r.name = $3 and p.user_id = $4`,
+       where b.name = $2 and r.name = $3 and p.user_id = $4 and p.helper_id is not null`,
       [day, block, task, account.id],
     )
-  await db.exec("insert into public.roster_days (day, dress_code, note) values ('2027-01-03', 'Putih', null)")
+  await db.exec("insert into public.roster_days (day, dress_code) values ('2027-01-03', 'Putih')")
+  await db.exec("insert into public.roster_months (month, made_at) values ('2027-01-01', private.clock())")
+  await db.exec('select private.sync_services()')
   await publish(db, '2027-01-01')
 }
 
@@ -280,12 +343,14 @@ export async function seedSampleData(db: PGlite, branch: BranchId) {
   const arcadia = branch === 'arcadia'
   await useSampleClock(db)
 
+  // Papi dan mami bergantian. Anak pertama punya ketiganya.
   for (const [i, [id, name, birthDate, school, parent]] of KIDS.entries())
     await db.query(
-      `insert into public.kids (id, name, birth_date, school, parent_name, mobile, address, group_name, card_printed, card_delivered, created_at)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      `insert into public.kids (id, name, birth_date, school, father_name, mother_name, guardian_name, mobile, address, group_name, card_printed, card_delivered, created_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
       [
-        id, name, birthDate, school, parent,
+        id, name, birthDate, school,
+        i % 2 ? parent : i === 0 ? 'Hendra Wiryawan' : null, i % 2 ? null : parent, i === 0 ? 'Oma Lestari' : null,
         i % 7 === 3 ? null : `0812000${1000 + i * 37}`,
         `Jl. Contoh No. ${i + 1}, Tangerang`,
         arcadia ? GROUPS[i % 4] : null,
@@ -296,6 +361,8 @@ export async function seedSampleData(db: PGlite, branch: BranchId) {
     )
   await seedHelpers(db, branch)
   if (!arcadia) {
+    // Bawaannya hari ini menurut jam komputer, padahal hari contohnya tetap.
+    await db.query('update public.app_settings set reports_from = $1', [TODAY])
     await seedFlocks(db)
     await seedCards(db)
   }

@@ -1,18 +1,21 @@
-import { BellRing, CalendarDays, ChevronRight, Shirt, StickyNote } from 'lucide-react'
+import { ClipboardList } from 'lucide-react'
 import { Link } from 'react-router'
 import { useSession } from '../auth/session'
 import { KidTrio } from '../components/Art'
 import { Loaded } from '../components/data'
-import { Duties } from '../components/Duties'
-import { Page } from '../components/Page'
+import { DayFact } from '../components/DayFact'
+import { TaskList } from '../components/Duties'
+import { ServicePanel, ServiceTitle } from '../components/ServicePanel'
+import { Shirt } from '../components/Shirt'
 import { keyStyle } from '../components/ui'
-import type { MyRosterDay } from '../data/api'
+import type { MyRosterDay, MyTask } from '../data/api'
 import { useData } from '../data/provider'
-import { usePush } from '../data/push'
 import { useMyRoster } from '../data/roster'
 import { daysBetween } from '../domain/calendar'
-import { formatLongDate, formatShortDate } from '../domain/time'
+import { prayerTime } from '../domain/roster'
+import { dotted, formatLongDate } from '../domain/time'
 import { text } from '../text/id'
+import { ServicePage } from './ServicePage'
 
 const copy = text.myRoster
 /** 'Hari ini', 'Besok', atau '3 hari lagi'. */
@@ -20,21 +23,23 @@ export function awayText(today: string, day: string) {
   const away = daysBetween(today, day)
   return away <= 0 ? copy.today : away === 1 ? copy.tomorrow : copy.inDays(away)
 }
-const fullRoster = (day: string) => `/jadwal?bulan=${day.slice(0, 7)}&tanggal=${day}`
 
 export function MyRoster() {
   const { role } = useSession()
   const query = useMyRoster()
   return (
-    <Page title={copy.title} width="2xl">
+    <ServicePage title={copy.title}>
       <Loaded query={query}>
         {({ linked, days }) =>
           days.length > 0 ? (
             <>
-              <Remind />
-              <ol className="mt-2 grid gap-4">
+              <ol className="grid gap-12 lg:grid-cols-2 lg:items-start lg:gap-x-8">
                 {days.map((day, i) => <Day key={day.day} day={day} next={i === 0} />)}
               </ol>
+              <Link to="/jadwal" className="key mt-10 w-full sm:w-auto" style={keyStyle('plain')}>
+                <ClipboardList size={22} strokeWidth={2.6} aria-hidden="true" />
+                {copy.whole}
+              </Link>
             </>
           ) : (
             <div className="flex flex-col items-center py-12 text-center">
@@ -48,56 +53,52 @@ export function MyRoster() {
           )
         }
       </Loaded>
-    </Page>
+    </ServicePage>
   )
 }
 
-/** Hanya selama notifikasinya belum menyala di HP ini dan masih bisa dinyalakan. */
-function Remind() {
-  const status = usePush().data
-  if (!status || status.settings.on || (status.blocker && status.blocker !== 'install')) return null
-  return (
-    <Link to="/pengaturan" className="mt-2 mb-4 flex items-center gap-3 rounded-3xl bg-primary-soft px-4 py-3 text-primary">
-      <BellRing size={26} strokeWidth={2.6} aria-hidden="true" className="shrink-0" />
-      <span className="min-w-0 flex-1">
-        <span className="block text-lg leading-tight font-extrabold">{copy.remind}</span>
-        <span className="block text-[0.95rem] leading-snug text-ink">{copy.remindBody}</span>
-      </span>
-      <ChevronRight size={22} strokeWidth={3} aria-hidden="true" className="shrink-0" />
-    </Link>
-  )
-}
-
+/** Tanggalnya di atas, lalu satu kartu untuk setiap ibadah, lalu yang berlaku sehari penuh. */
 function Day({ day, next }: { day: MyRosterDay; next: boolean }) {
   const { today } = useData()
+  const keyOf = (task: MyTask) => `${task.time} ${task.service}`
+  const services = [...new Set(day.tasks.map(keyOf))].map((key) => day.tasks.filter((task) => keyOf(task) === key))
   return (
-    <li className={`card overflow-hidden ${next ? 'border-primary/35' : ''}`}>
-      <div className={`flex items-center justify-between gap-3 px-5 py-3 ${next ? 'bg-primary-soft' : ''}`}>
-        <div>
+    <li className="min-w-0">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <div className="min-w-0">
           <h2 className="text-xl leading-tight">{formatLongDate(day.day)}</h2>
           {day.title && <p className="font-bold">{day.title}</p>}
         </div>
-        <p className={`shrink-0 rounded-full px-3 py-1 font-bold ${next ? 'bg-primary text-on-face' : 'bg-canvas text-muted'}`}>
-          {awayText(today, day.day)}
-        </p>
+        <p className={`shrink-0 rounded-full px-3 py-1 bg-track text-sm font-bold ${next ? '' : 'text-muted'}`}>{awayText(today, day.day)}</p>
       </div>
-      <div className={`px-5 pb-4 ${next ? 'pt-3' : ''}`}>
-        <Duties tasks={day.tasks} heading="h3" />
-        {day.leave && <p className="mt-3 rounded-2xl bg-warn-soft px-4 py-2.5 font-bold text-warn first:mt-0">{copy.leave}</p>}
-        {day.dressCode && <Info icon={Shirt} label={text.roster.dressCode} value={day.dressCode} />}
-        {day.note && <Info icon={StickyNote} label={text.roster.note} value={day.note} />}
-        <Link to={fullRoster(day.day)} aria-label={copy.full(formatShortDate(day.day))} className="mt-2 inline-flex min-h-11 items-center gap-2 font-bold text-primary">
-          <CalendarDays size={20} strokeWidth={2.8} aria-hidden="true" />
-          {copy.whole}
-        </Link>
+      {day.leave && <p className="mb-4 rounded-2xl bg-warn-soft px-4 py-2.5 leading-snug font-bold text-warn">{copy.leave}</p>}
+      <div className="grid gap-4">
+        {services.map((tasks) => <ServiceCard key={tasks[0]!.time + tasks[0]!.service} tasks={tasks} next={next} />)}
       </div>
+      {day.dressCode && (
+        <dl className="mt-5">
+          <DayFact icon={<Shirt dressCode={day.dressCode} className="size-10" />} label={text.roster.dressCode}>{day.dressCode}</DayFact>
+        </dl>
+      )}
     </li>
   )
 }
 
-const Info = ({ icon: Icon, label, value }: { icon: typeof Shirt; label: string; value: string }) => (
-  <p className="mt-2 flex items-start gap-2">
-    <Icon size={20} strokeWidth={2.6} aria-hidden="true" className="mt-0.5 shrink-0 text-muted" />
-    <span><span className="text-muted">{label}:</span> <span className="font-bold">{value}</span></span>
-  </p>
-)
+function ServiceCard({ tasks, next }: { tasks: MyTask[]; next: boolean }) {
+  const { service, time } = tasks[0]!
+  return (
+    <ServicePanel
+      name={service}
+      strong={next}
+      puppet={false}
+      head={
+        <>
+          <ServiceTitle time={time} name={service} />
+          <p className="mt-1 text-[0.95rem] leading-snug">{copy.prayer(dotted(prayerTime(time)))}</p>
+        </>
+      }
+    >
+      <TaskList tasks={tasks} className="rounded-[1.25rem] bg-sheet p-4" />
+    </ServicePanel>
+  )
+}

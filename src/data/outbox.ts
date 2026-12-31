@@ -11,6 +11,8 @@ export interface Unsent {
   method: Method
   /** Jam server saat anak diabsen. */
   at: string
+  /** AB-15: sengaja dicatat setelah absennya ditutup. */
+  late?: true
   /** Pernah dikirim tetapi jawabannya tidak sampai, jadi mungkin sudah tersimpan di database. */
   tried?: boolean
   /** Ditolak database. Tetap disimpan sampai petugas membacanya. */

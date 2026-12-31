@@ -16,19 +16,19 @@ const register = (nickname = 'Nia', name = NEW.name) =>
   server.query("insert into public.profiles (user_id, full_name, nickname, birth_date, address) values ($1, $2, $3, '1999-08-17', 'Jl. Contoh No. 7')", [NEW.id, name, nickname])
 
 describe('AK-10 Akun dan Peran', () => {
-  it('hanya terbuka untuk superadmin', async () => {
+  it('hanya terbuka untuk Super Admin', async () => {
     await server.openAs('pembina', '/akun')
-    await heading('Halo, Kak Aurel!')
+    await heading('Shalom, Kak Aurel!')
     expect(screen.queryByRole('link', { name: /Akun dan Peran|menunggu disetujui/ })).toBeNull()
     await server.openAs('pembina', `/akun/${SUPERADMIN.id}`)
-    await heading('Halo, Kak Aurel!')
+    await heading('Shalom, Kak Aurel!')
     expect(server.calls.some((call) => call.includes('account_list'))).toBe(false)
   })
-  it('superadmin diberi tahu di halaman utama dan di menu', async () => {
+  it('Super Admin diberi tahu di halaman utama dan di menu', async () => {
     const user = await server.openAs('superadmin', '/')
     await user.click(await screen.findByRole('link', { name: '1 akun menunggu disetujui' }))
     expect(within(await group('Menunggu Disetujui (1)')).getByRole('link')).toHaveTextContent(`${PENDING.name}Mendaftar 26 Desember 2026`)
-    expect(within(await group('Superadmin (1)')).getByRole('link')).toHaveTextContent('Akun Kakak sendiri')
+    expect(within(await group('Super Admin (1)')).getByRole('link')).toHaveTextContent('Akun Kakak sendiri')
     expect(within(await group('Kakak Pembina (1)')).getByRole('link')).toHaveTextContent('Aurelia MahestiKak Aurel')
     await user.type(screen.getByRole('searchbox'), 'aurel')
     expect(screen.queryByRole('region', { name: /^Menunggu/ })).toBeNull()
@@ -40,8 +40,8 @@ describe('AK-10 Akun dan Peran', () => {
     const bio = await screen.findByRole('region', { name: 'Data Diri' })
     expect(bio).toHaveTextContent('Jl. Contoh No. 40, Tangerang')
     expect(bio).toHaveTextContent(PENDING.email)
-    expect(await screen.findByRole('combobox', { name: 'Data pembina' })).toHaveTextContent(PENDING.name)
-    await user.click(screen.getByRole('combobox', { name: 'Data pembina' }))
+    expect(await screen.findByRole('combobox', { name: 'Data Pembina' })).toHaveTextContent(PENDING.name)
+    await user.click(screen.getByRole('combobox', { name: 'Data Pembina' }))
     expect(screen.getByRole('option', { selected: true })).toHaveTextContent(PENDING.name)
     expect(screen.queryByRole('option', { name: new RegExp(PEMBINA.name) })).toBeNull()
     await user.click(screen.getByRole('option', { selected: true }))
@@ -54,22 +54,22 @@ describe('AK-10 Akun dan Peran', () => {
   it('PB-6 kakak yang belum ada di data pembina dibuatkan data baru', async () => {
     await register()
     const user = await server.openAs('superadmin', `/akun/${NEW.id}`)
-    expect(await screen.findByRole('combobox', { name: 'Data pembina' })).toHaveTextContent('Buat data pembina baru')
-    const name = screen.getByLabelText('Nama di data pembina')
+    expect(await screen.findByRole('combobox', { name: 'Data Pembina' })).toHaveTextContent('Buat data pembina baru')
+    const name = screen.getByLabelText('Nama di Data Pembina')
     expect(name).toHaveValue('Nia')
     await user.clear(name)
     await user.click(screen.getByRole('button', { name: 'Setujui' }))
     expect(screen.getAllByText('Nama wajib diisi.').length).toBeGreaterThan(0)
     await user.type(name, 'Priskila')
-    await user.click(screen.getByRole('radio', { name: /^Superadmin/ }))
+    await user.click(screen.getByRole('radio', { name: /^Super Admin/ }))
     await user.click(screen.getByRole('button', { name: 'Setujui' }))
     await screen.findByText('Kak Nia sudah bisa masuk')
     expect(await stored(NEW.id)).toEqual({ status: 'aktif', role: 'superadmin', helper: 'Priskila' })
   })
-  it('PB-6 nama yang hanya mirip harus dipilih sendiri oleh superadmin', async () => {
+  it('PB-6 nama yang hanya mirip harus dipilih sendiri oleh Super Admin', async () => {
     await register('Hana', 'Hanania Putri')
     const user = await server.openAs('superadmin', `/akun/${NEW.id}`)
-    expect(await screen.findByRole('combobox', { name: 'Data pembina' })).toHaveTextContent('Pilih')
+    expect(await screen.findByRole('combobox', { name: 'Data Pembina' })).toHaveTextContent('Pilih')
     expect(screen.getByText(/^Ada nama yang mirip: Hanania Sudarma\./)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Setujui' }))
     expect(screen.getAllByText('Pilih data pembinanya dulu.').length).toBeGreaterThan(0)
@@ -82,31 +82,31 @@ describe('AK-10 Akun dan Peran', () => {
     await screen.findByText('Pendaftaran ditolak')
     expect(await stored(PENDING.id)).toMatchObject({ status: 'nonaktif' })
     await user.click(within(await group('Tidak Aktif (1)')).getByRole('link'))
-    await user.click(await screen.findByRole('button', { name: 'Aktifkan lagi' }))
+    await user.click(await screen.findByRole('button', { name: 'Aktifkan Lagi' }))
     expect(await screen.findByRole('button', { name: 'Setujui' })).toBeInTheDocument()
     expect(await stored(PENDING.id)).toMatchObject({ status: 'menunggu' })
   })
-  it('AK-10 menjadikan superadmin, dan perannya langsung terasa di akun itu', async () => {
+  it('AK-10 menjadikan Super Admin, dan perannya langsung terasa di akun itu', async () => {
     const user = await server.openAs('superadmin', `/akun/${PEMBINA.id}`)
     const save = await screen.findByRole('button', { name: 'Simpan' })
     expect(save).toBeDisabled()
-    await user.click(screen.getByRole('radio', { name: /^Superadmin/ }))
+    await user.click(screen.getByRole('radio', { name: /^Super Admin/ }))
     await user.click(save)
-    expect(await group('Superadmin (2)')).toBeInTheDocument()
+    expect(await group('Super Admin (2)')).toBeInTheDocument()
     expect(await stored(PEMBINA.id)).toEqual({ status: 'aktif', role: 'superadmin', helper: PEMBINA.name })
     await server.openAs('pembina', '/')
     expect(await screen.findByRole('link', { name: /^Akun dan Peran/ })).toBeInTheDocument()
   })
   it('AK-14 peran sendiri terkunci, dan akun sendiri tidak bisa dinonaktifkan', async () => {
     await server.openAs('superadmin', `/akun/${SUPERADMIN.id}`)
-    await screen.findByText('Peran akun sendiri hanya bisa diubah superadmin lain.')
+    await screen.findByText('Peran akun sendiri hanya bisa diubah Super Admin lain.')
     for (const radio of screen.getAllByRole('radio')) expect(radio).toBeDisabled()
-    expect(screen.queryByRole('button', { name: 'Nonaktifkan akun' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Nonaktifkan Akun' })).toBeNull()
   })
   it('AK-11 menonaktifkan akun mengeluarkan pemiliknya', async () => {
     const user = await server.openAs('superadmin', `/akun/${PEMBINA.id}`)
-    await user.click(await screen.findByRole('button', { name: 'Nonaktifkan akun' }))
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Nonaktifkan akun' }))
+    await user.click(await screen.findByRole('button', { name: 'Nonaktifkan Akun' }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Nonaktifkan Akun' }))
     await screen.findByText('Akun dinonaktifkan')
     await server.openAs('pembina', '/')
     expect(await heading('Akun ini tidak aktif')).toBeInTheDocument()
@@ -117,8 +117,11 @@ describe('AK-10 Akun dan Peran', () => {
 describe('JD-10 Jadwal Saya', () => {
   it.runIf(!hasRoster)('tidak ada di Arcadia', async () => {
     await server.openAs('pembina', '/jadwal-saya')
-    await heading('Halo, Kak Aurel!')
+    await heading('Shalom, Kak Aurel!')
     expect(screen.queryByRole('link', { name: 'Jadwal Saya' })).toBeNull()
+    await server.openAs('pembina', '/kegiatan')
+    await heading('Kegiatan')
+    expect(screen.queryByRole('button', { name: 'Jadwal Saya' })).toBeNull()
   })
   it.runIf(hasRoster).each(['pembina', 'superadmin'] as const)('%s melihat tugasnya sendiri', async (role) => {
     const { name } = sampleAccount(role)
@@ -129,15 +132,15 @@ describe('JD-10 Jadwal Saya', () => {
     )
     expect(expected.length).toBeGreaterThan(0)
     const user = await server.openAs(role, '/')
-    await heading(/^Halo/)
+    await heading(/^Shalom/)
     await user.click(within(screen.getByRole('navigation', { name: 'Menu utama' })).getByRole('link', { name: 'Jadwal Saya' }))
     await heading('Jadwal Saya')
     await heading('Minggu, 27 Desember 2026')
-    const tasks = screen.getAllByRole('heading', { level: 3 }).flatMap((title) => within(title.closest('section')!).getAllByRole('listitem').map((item) => item.firstElementChild!.textContent))
+    const tasks = screen.getAllByRole('heading', { level: 3 }).flatMap((title) => within(title.closest('section')!).getAllByRole('listitem').map((item) => item.querySelector('span > span')!.textContent))
     expect(tasks).toEqual(expected.map((item) => item.task))
     expect(screen.getByText('Hari ini')).toBeInTheDocument()
     expect(screen.getByText('Colorful')).toBeInTheDocument()
-    await user.click(screen.getByRole('link', { name: 'Lihat jadwal lengkap 27 Des' }))
+    await user.click(screen.getByRole('link', { name: 'Lihat Jadwal Semua Kakak' }))
     expect(await heading('Jadwal Pelayanan')).toBeInTheDocument()
   })
   it.runIf(hasRoster)('hari mendatang urut, lengkap dengan sisa hari dan izinnya', async () => {
@@ -152,8 +155,8 @@ describe('JD-10 Jadwal Saya', () => {
     await server.openAs('pembina', '/jadwal-saya')
     await heading('Senin, 28 Desember 2026')
     expect(screen.getAllByRole('heading', { level: 2 }).map((item) => item.closest('li')!.textContent)).toEqual([
-      'Senin, 28 Desember 2026BesokKakak tercatat izin di tanggal ini.Lihat jadwal semua kakak',
-      'Minggu, 3 Januari 20277 hari lagi09.30Ibadah Reguler IIWL 1Memimpin pujian penyembahanDoa persiapan pukul 09.00Lihat jadwal semua kakak',
+      'Senin, 28 Desember 2026BesokKakak tercatat izin di tanggal ini.',
+      'Minggu, 3 Januari 20277 hari lagi09.30Ibadah Reguler IIDoa persiapan 09.00WL 1Memimpin pujian penyembahan',
     ])
   })
   it.runIf(hasRoster)('menjelaskan kalau jadwalnya kosong atau akunnya belum dihubungkan', async () => {
@@ -164,7 +167,7 @@ describe('JD-10 Jadwal Saya', () => {
     await server.openAs('pembina', '/jadwal-saya')
     await heading('Akun ini belum dihubungkan ke data pembina')
     const user = await server.openAs('superadmin', '/jadwal-saya')
-    await user.click(await screen.findByRole('link', { name: 'Hubungkan akun' }))
+    await user.click(await screen.findByRole('link', { name: 'Hubungkan Akun' }))
     expect(await heading('Akun dan Peran')).toBeInTheDocument()
   })
 })

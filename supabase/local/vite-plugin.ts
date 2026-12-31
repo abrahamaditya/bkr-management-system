@@ -13,10 +13,10 @@ export async function toRequest(req: IncomingMessage) {
 
 /**
  * Database di dalam server dev. Isinya kembali seperti semula setiap server dinyalakan ulang.
- * realData: folder ekspor aplikasi lama, sebagai pengganti data contoh.
+ * realData: folder ekspor aplikasi lama. Anak, kegiatan, absen, dan poinnya menggantikan data contoh.
  */
 export function localDatabase(branch: BranchId, realData?: string): Plugin {
-  const hasNotices = BRANCHES[branch].features.serviceSchedule && !realData
+  const hasNotices = BRANCHES[branch].features.serviceSchedule
   let keys: VapidKeys
   return {
     name: 'bkr-local-database',
@@ -29,7 +29,7 @@ export function localDatabase(branch: BranchId, realData?: string): Plugin {
     },
     configureServer(server) {
       const gateway = (async () => {
-        const [{ openLocalDatabase }, { createGateway }, { seedReports, seedSampleData, seedSecondServices, seedUpcoming }] = await Promise.all([
+        const [{ openLocalDatabase }, { createGateway }, { seedAroundExport, seedReports, seedSampleData, seedSecondServices, seedUpcoming }] = await Promise.all([
           import('./database.ts'),
           import('./gateway.ts'),
           import('./seed.ts'),
@@ -43,13 +43,14 @@ export function localDatabase(branch: BranchId, realData?: string): Plugin {
           ])
           const old = await readExport(realData, branch)
           await load({ query: async (sql, params) => db.query(sql, params) }, old, convert(old))
-          return createGateway(db)
-        }
-        await seedSampleData(db, branch)
-        if (branch === 'mdl') {
-          await seedSecondServices(db)
-          await seedUpcoming(db)
-          await seedReports(db)
+          await seedAroundExport(db, branch, old.localAccounts)
+        } else {
+          await seedSampleData(db, branch)
+          if (branch === 'mdl') {
+            await seedSecondServices(db)
+            await seedUpcoming(db)
+            await seedReports(db)
+          }
         }
         if (hasNotices) {
           // Pengganti pg_cron dan Edge Function: notifikasinya benar-benar dikirim ke browser yang menyalakannya.

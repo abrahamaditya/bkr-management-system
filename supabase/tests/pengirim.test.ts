@@ -60,7 +60,7 @@ describe('isi notifikasi', () => {
     const later = { name: 'Ibadah Reguler IV', time: '13:30', prayer: '13:00', tasks: [{ name: 'Pemusik', note: null }] }
     expect(compose(notice({ kind: 'besok', data: { day: '2027-01-03', services: [service, later], dress_code: 'Putih' } }))).toMatchObject({
       title: 'Besok Kakak bertugas, Minggu, 3 Januari',
-      body: '09.30 Ibadah Reguler II: WL 1 dan Doper\n13.30 Ibadah Reguler IV: Pemusik\nDress code: Putih',
+      body: '09.30 Ibadah Reguler II: WL 1 dan Doper\n13.30 Ibadah Reguler IV: Pemusik\nDress Code: Putih',
     })
   })
   it('NT-3 doa persiapan menyebutkan jamnya, ibadahnya, dan tugasnya', () => {

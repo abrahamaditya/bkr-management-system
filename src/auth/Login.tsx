@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
-import { Asker } from '../components/Art'
+import { useEffect, useState, type CSSProperties } from 'react'
+import { Peekers } from '../components/Art'
 import { Button } from '../components/ui'
 import { branch } from '../config/current'
+import { errorText } from '../lib/connection'
 import { text } from '../text/id'
 import { Backdrop } from './Backdrop'
 import { useSession, type SignInProblem } from './session'
@@ -15,6 +16,8 @@ const GoogleMark = () => (
     <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
   </svg>
 )
+
+const GOOGLE = { '--key-face': '#f2f2f2', '--key-text': '#1f1f1f' } as CSSProperties
 
 export function Login({ problem: initial }: { problem?: SignInProblem }) {
   const { signIn } = useSession()
@@ -39,28 +42,27 @@ export function Login({ problem: initial }: { problem?: SignInProblem }) {
   }
 
   return (
-    <Backdrop>
-      <div className="my-auto flex flex-col items-center py-10 text-center">
-        <img src="/logo-bkr.webp" alt="" width={104} height={104} />
-        <h1 className="mt-3 text-4xl leading-none">
-          Absensi BKR
-          <span className="mt-1.5 block text-2xl font-semibold">{branch.name}</span>
-        </h1>
-        <div className="mt-8 flex" aria-hidden="true">
-          <Asker hair="pigtail" className="w-20" />
-          <Asker hair="curl" className="w-20" />
-          <Asker hair="spike" className="w-20" />
+    <Backdrop
+      top={
+        <div className="flex flex-col items-center text-center">
+          <img src="/logo-bkr.webp" alt="" width={80} height={80} />
+          <h1 className="mt-4 text-5xl leading-none font-extrabold">
+            Absensi BKR
+            <span className="mt-2 block text-2xl font-bold">{branch.name}</span>
+          </h1>
+          <Peekers className="mt-10 w-full max-w-90" />
         </div>
-        <div className="card -mt-2 w-full p-5">
-          <div role="alert">
-            {problem && <p className="mb-4 rounded-2xl bg-danger-soft px-4 py-3 font-bold text-danger-edge">{text.login.problems[problem]}</p>}
-          </div>
-          <Button tone="plain" disabled={busy} onClick={() => void enter()} className="min-h-14 w-full">
-            <GoogleMark />
-            {busy ? text.login.leaving : text.login.google}
-          </Button>
-          <p className="mt-3 text-muted">{text.login.note(branch.name)}</p>
+      }
+    >
+      <div className="text-center">
+        <div role="alert">
+          {problem && <p className="mb-4 rounded-3xl bg-danger-soft px-4 py-3 font-bold text-danger-edge">{problem === 'offline' ? errorText(problem) : text.login.problems[problem]}</p>}
         </div>
+        <Button tone="plain" disabled={busy} onClick={() => void enter()} className="min-h-15 w-full" style={GOOGLE}>
+          <GoogleMark />
+          {busy ? text.login.leaving : text.login.google}
+        </Button>
+        <p className="mt-3 text-muted">{text.login.note(branch.name)}</p>
       </div>
     </Backdrop>
   )

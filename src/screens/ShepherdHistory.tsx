@@ -3,8 +3,11 @@ import { Link } from 'react-router'
 import { KidTrio } from '../components/Art'
 import { Loaded } from '../components/data'
 import { ListBar, ListCount, NoMatch, useList } from '../components/filter'
-import { BackButton } from '../components/form'
+import { Highlight, Searched } from '../components/Highlight'
+import { SubHeader } from '../components/form'
+import { Frame } from '../components/Frame'
 import { LongList } from '../components/LongList'
+import { Rows } from '../components/rows'
 import type { ShepherdChange } from '../data/api'
 import { useShepherdHistory } from '../data/flock'
 import { movesOf, type ShepherdMove } from '../domain/flock'
@@ -20,19 +23,15 @@ const titleOf = ({ from, to, cause }: Change) =>
   to === null ? copy.release(from ?? '', cause) : from === null ? copy.start(to, cause === 'digabung') : copy.move(from, to)
 function Made({ change: { at, by, actorRole } }: { change: Change }) {
   const time = new Date(at)
-  return <p className="text-muted">{text.points.by(staffName(by, actorRole), formatMediumDate(jakartaDate(time)), formatClock(time))}</p>
+  return <p className="text-[0.95rem] leading-snug text-muted">{text.points.by(staffName(by, actorRole), formatMediumDate(jakartaDate(time)), formatClock(time))}</p>
 }
 
 /** GB-8, hanya untuk superadmin. */
 export function ShepherdHistory() {
   return (
-    <div className="mx-auto max-w-3xl px-4 pt-[env(safe-area-inset-top)] lg:px-8 lg:pt-6">
-      <header className="flex items-center gap-2 py-3">
-        <BackButton fallback="/penggembalaan?lihat=semua" />
-        <h1 className="text-2xl leading-tight lg:text-3xl">{copy.title}</h1>
-      </header>
+    <Frame head={<SubHeader title={copy.title} fallback="/penggembalaan?lihat=semua" />}>
       <Loaded query={useShepherdHistory(null)}>{(changes) => (changes.length === 0 ? <None /> : <Changes changes={changes} />)}</Loaded>
-    </div>
+    </Frame>
   )
 }
 
@@ -52,12 +51,13 @@ function Changes({ changes }: { changes: ShepherdChange[] }) {
   const moves = useMemo(() => movesOf(tools.shown), [tools.shown])
   return (
     <>
-      <ListBar tools={tools} count={copy.count} search={text.kids.searchLabel} quick="jenis" />
+      <ListBar tools={tools} count={copy.count} search={text.kids.searchLabel} />
       <ListCount tools={tools} count={copy.count} />
-      {moves.length === 0 && <NoMatch tools={tools}>{copy.noMatch}</NoMatch>}
-      <ol aria-label={copy.title} className="grid gap-3">
-        <LongList items={moves} step={15}>{(move) => <Move key={move.id} move={move} />}</LongList>
-      </ol>
+      {moves.length === 0 ? (
+        <NoMatch tools={tools}>{copy.noMatch}</NoMatch>
+      ) : (
+        <Rows label={copy.title}><Searched query={tools.search}><LongList items={moves} step={15}>{(move) => <Move key={move.id} move={move} />}</LongList></Searched></Rows>
+      )}
     </>
   )
 }
@@ -67,23 +67,22 @@ function Move({ move }: { move: ShepherdMove }) {
   const [all, setAll] = useState(false)
   const kids = all ? move.kids : move.kids.slice(0, FIRST)
   return (
-    <li className="card px-5 py-4">
-      <p className="text-lg leading-tight font-extrabold">{titleOf(move)}</p>
+    <li className="py-3">
+      <p className="row-title">{titleOf(move)}{move.kids.length > 1 && `, ${copy.kids(move.kids.length)}`}</p>
       <Made change={move} />
-      {move.kids.length > 1 && <p className="mt-2 font-bold">{copy.kids(move.kids.length)}</p>}
-      <ul className="mt-2 flex flex-wrap gap-2">
+      <ul className="-mb-1.5 flex flex-wrap gap-x-5">
         {kids.map(({ id, name }) => (
           <li key={id ?? name}>
             {id ? (
-              <Link to={`/anak/${id}`} className="inline-block min-h-11 content-center rounded-3xl border-2 border-line px-4 font-bold hover:border-primary/50">{name}</Link>
+              <Link to={`/anak/${id}`} className="inline-block min-h-11 content-center font-bold text-primary"><Highlight>{name}</Highlight></Link>
             ) : (
-              <span className="inline-block min-h-11 content-center rounded-3xl bg-canvas px-4 font-bold text-muted">{name}</span>
+              <span className="inline-block min-h-11 content-center font-bold text-muted"><Highlight>{name}</Highlight></span>
             )}
           </li>
         ))}
       </ul>
       {kids.length < move.kids.length && (
-        <button type="button" onClick={() => setAll(true)} className="mt-1 min-h-11 font-extrabold text-primary underline-offset-4 hover:underline">{copy.all(move.kids.length)}</button>
+        <button type="button" onClick={() => setAll(true)} className="min-h-11 font-bold text-primary underline-offset-4 hover:underline">{copy.all(move.kids.length)}</button>
       )}
     </li>
   )
@@ -94,7 +93,7 @@ export function KidShepherdHistory({ kidId }: { kidId: string }) {
   const [open, setOpen] = useState(false)
   const query = useShepherdHistory(kidId, open)
   return (
-    <details className="mt-4 border-t-2 border-line pt-1" onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <details className="mt-5 border-t border-line pt-2" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="flex min-h-11 cursor-pointer items-center font-bold text-primary">{copy.title}</summary>
       {open && (
         <Loaded query={query}>
@@ -102,10 +101,10 @@ export function KidShepherdHistory({ kidId }: { kidId: string }) {
             changes.length === 0 ? (
               <p className="mt-1 text-muted">{copy.noneForKid}</p>
             ) : (
-              <ol aria-label={copy.title} className="divide-y-2 divide-line">
+              <ol aria-label={copy.title} className="divide-y divide-line">
                 {changes.map((change) => (
                   <li key={change.id} className="py-2.5">
-                    <p className="font-extrabold">{titleOf(change)}</p>
+                    <p className="font-bold">{titleOf(change)}</p>
                     <Made change={change} />
                   </li>
                 ))}

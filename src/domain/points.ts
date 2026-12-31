@@ -1,4 +1,5 @@
 import { byName } from './kid'
+import { placesOf } from './rank'
 
 export const POINT_STEP = 10
 
@@ -42,9 +43,6 @@ export function applyChange(row: PointRow, change: PointChange): PointRow {
 /** PO-11: poin sama berarti peringkat sama, dan peringkat berikutnya dilewati (1, 2, 2, 4). Anak tanpa poin belum diberi peringkat. */
 export function rankKids<T extends { name: string; points: number }>(kids: T[]): { rank: number; kid: T }[] {
   const sorted = kids.filter((kid) => kid.points > 0).sort((a, b) => b.points - a.points || byName(a, b))
-  let rank = 0
-  return sorted.map((kid, i) => {
-    if (i === 0 || kid.points !== sorted[i - 1]!.points) rank = i + 1
-    return { rank, kid }
-  })
+  const places = placesOf(sorted.map((kid) => kid.points))
+  return sorted.map((kid, i) => ({ rank: places[i]!, kid }))
 }

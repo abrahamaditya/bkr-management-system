@@ -4,7 +4,7 @@ import { useSession } from '../auth/session'
 import { useUnsent } from '../data/outbox'
 import { hasDrafts } from '../data/service-report'
 import { text } from '../text/id'
-import { Button, Sheet } from './ui'
+import { Button, Dismiss, Sheet } from './ui'
 
 /** Kalau masih ada absen yang belum terkirim atau isian laporan yang belum tersimpan, keluar ditanyakan dulu. */
 export function SignOut({ iconOnly = false }: { iconOnly?: boolean }) {
@@ -30,9 +30,9 @@ export function SignOut({ iconOnly = false }: { iconOnly?: boolean }) {
           onClick={start}
           aria-label={text.account.signOut}
           title={text.account.signOut}
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-line/60"
+          className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-line/60"
         >
-          <LogOut size={22} strokeWidth={2.6} aria-hidden="true" />
+          <LogOut size={19} strokeWidth={2.2} aria-hidden="true" />
         </button>
       ) : (
         <Button tone="plain" disabled={busy} onClick={start} className="shrink-0 gap-2 px-3 text-base">
@@ -46,7 +46,7 @@ export function SignOut({ iconOnly = false }: { iconOnly?: boolean }) {
           {asking.drafts && <p className="mt-2 text-lg text-muted">{text.unsent.draftBody}</p>}
           <div className="mt-6 grid gap-3">
             <Button tone="danger" disabled={busy} onClick={leave}>{text.account.signOut}</Button>
-            <Button tone="plain" onClick={() => setAsking(null)}>{text.cancel}</Button>
+            <Dismiss onClick={() => setAsking(null)}>{text.cancel}</Dismiss>
           </div>
         </Sheet>
       )}

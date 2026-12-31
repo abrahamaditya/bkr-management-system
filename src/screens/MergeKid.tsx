@@ -1,11 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowDownUp, ChevronRight } from 'lucide-react'
+import { ArrowDownUp } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { useSession } from '../auth/session'
 import { Loaded, useToast } from '../components/data'
 import { ErrorNote, FormPage, SaveBar, SearchField, useBack } from '../components/form'
-import { Avatar, Button } from '../components/ui'
+import { Highlight, Searched } from '../components/Highlight'
+import { RowArrow } from '../components/rows'
+import { Avatar, Button, Dismiss, QUIET } from '../components/ui'
 import { branch } from '../config/current'
 import type { KidSummary, MergePlan } from '../data/api'
 import { useAction, useData, useKids } from '../data/provider'
@@ -21,7 +23,7 @@ export function MergeKid() {
   const query = useKids(scope)
   if (role !== 'superadmin') return <Navigate to={`/anak/${kidId}`} replace />
   return (
-    <Loaded query={query}>
+    <Loaded page query={query}>
       {(kids) => {
         const kid = kids.find((item) => item.id === kidId)
         return kid ? (
@@ -40,11 +42,11 @@ function KidLine({ kid }: { kid: KidSummary }) {
   const { today } = useData()
   return (
     <>
-      <Avatar id={kid.id} name={kid.name} size={44} />
+      <Avatar id={kid.id} name={kid.name} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-lg leading-tight font-extrabold">{kid.name}</span>
-        <span className="block truncate text-[0.95rem] font-semibold text-muted">
-          {kid.id}, {ageText(ageOn(kid.birthDate, today))}
+        <span className="block row-title"><Highlight>{kid.name}</Highlight></span>
+        <span className="block truncate text-[0.95rem] text-muted">
+          <Highlight>{kid.id}</Highlight>, {ageText(ageOn(kid.birthDate, today))}
         </span>
       </span>
     </>
@@ -62,26 +64,26 @@ function Choose({ kid, kids }: { kid: KidSummary; kids: KidSummary[] }) {
     : similarKids(kid.name, kids, kid.id)
   return (
     <div className="space-y-4">
-      <p className="text-lg">{text.merge.pick(kid.name)}</p>
+      <p className="font-bold">{text.merge.pick(kid.name)}</p>
       <SearchField label={text.kids.searchLabel} value={query} onChange={setQuery} />
-      {!search.trim() && shown.length > 0 && <h2 className="text-lg">{text.merge.similar}</h2>}
+      {!search.trim() && shown.length > 0 && <h2 className="-mb-2 text-base text-muted">{text.merge.similar}</h2>}
       {shown.length === 0 ? (
         <p className="py-8 text-center font-bold text-muted">{search.trim() ? text.kids.empty : text.merge.noSimilar}</p>
       ) : (
-        <ul className="card divide-y-2 divide-line overflow-hidden">
+        <Searched query={search}><ul className="card divide-y divide-line overflow-hidden">
           {shown.map((item) => (
             <li key={item.id}>
               <button
                 type="button"
                 onClick={() => setPair({ keep: kid, remove: item })}
-                className="flex min-h-18 w-full items-center gap-3 px-4 py-2.5 text-left active:bg-primary-soft"
+                className="flex min-h-18 w-full items-center gap-3.5 px-4 py-2.5 text-left hover:bg-canvas"
               >
                 <KidLine kid={item} />
-                <ChevronRight size={24} strokeWidth={3} className="text-muted" aria-hidden="true" />
+                <RowArrow />
               </button>
             </li>
           ))}
-        </ul>
+        </ul></Searched>
       )}
     </div>
   )
@@ -98,25 +100,23 @@ function Preview({ keep, remove, onSwap, onBack }: { keep: KidSummary; remove: K
   return (
     <div>
       <div className="card p-4">
-        <h2 className="mb-2 text-lg text-success">{text.merge.keep}</h2>
+        <h2 className="mb-2 text-base text-success">{text.merge.keep}</h2>
         <div className="flex items-center gap-3"><KidLine kid={keep} /></div>
-        <div className="my-3 flex items-center gap-3">
-          <span className="h-0.5 flex-1 bg-line" />
-          <Button tone="plain" className="text-base" onClick={onSwap}>
-            <ArrowDownUp size={20} strokeWidth={2.8} aria-hidden="true" />
+        <div className="my-3 flex justify-end border-t border-line pt-1">
+          <button type="button" className={QUIET} onClick={onSwap}>
+            <ArrowDownUp size={20} strokeWidth={2.6} aria-hidden="true" />
             {text.merge.swap}
-          </Button>
-          <span className="h-0.5 flex-1 bg-line" />
+          </button>
         </div>
-        <h2 className="mb-2 text-lg text-danger">{text.merge.remove}</h2>
+        <h2 className="mb-2 text-base text-danger">{text.merge.remove}</h2>
         <div className="flex items-center gap-3"><KidLine kid={remove} /></div>
       </div>
       <Loaded query={plan}>
         {(current) => (
           <>
-            <section className="card mt-4 p-5">
-              <h2 className="text-xl">{text.merge.effects}</h2>
-              <ul className="mt-2 list-disc space-y-1.5 pl-5 text-lg">
+            <section className="card mt-4 p-5 sm:p-6">
+              <h2 className="text-lg">{text.merge.effects}</h2>
+              <ul className="mt-1 list-disc space-y-1 pl-5 leading-snug marker:text-muted">
                 <li>{text.merge.moved(current.moved, current.before + current.moved)}</li>
                 {current.duplicate > 0 && <li>{text.merge.duplicate(current.duplicate)}</li>}
                 {current.filled.length > 0 && <li>{text.merge.filled(current.filled.map((name) => text.merge.columns[name]).join(', '))}</li>}
@@ -126,10 +126,10 @@ function Preview({ keep, remove, onSwap, onBack }: { keep: KidSummary; remove: K
               </ul>
             </section>
             <SaveBar>
-              {current.hasPoints && <p className="mb-3 rounded-2xl bg-warn-soft px-4 py-3 font-bold text-warn">{text.errors.gabung_punya_poin}</p>}
+              {current.hasPoints && <p className="mb-3 rounded-3xl bg-warn-soft px-4 py-3 font-bold text-warn">{text.errors.gabung_punya_poin}</p>}
               <ErrorNote error={merge.error} className="mb-3" />
               <div className="grid grid-cols-[auto_1fr] gap-3">
-                <Button tone="plain" onClick={onBack}>{text.cancel}</Button>
+                <Dismiss onClick={onBack}>{text.cancel}</Dismiss>
                 <Button
                   tone="danger"
                   disabled={current.hasPoints || merge.isPending}

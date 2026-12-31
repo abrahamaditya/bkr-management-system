@@ -51,6 +51,17 @@ export function missingIn(content: ReportContent, offeringFilled: boolean): Miss
   ]
 }
 
+/** Urutan mengisinya. Satu langkah satu hal. */
+export const REPORT_STEPS = ['anak', 'pengajaran', 'pelayan', 'persembahan', 'periksa'] as const
+export type ReportStep = (typeof REPORT_STEPS)[number]
+export const stepOf = ({ type }: Missing): ReportStep => (type === 'offering' || type === 'counters' ? 'persembahan' : 'anak')
+/** Laporan yang dibuka lagi melanjutkan dari yang belum diisi. */
+export function openingStep(content: ReportContent, missing: Missing[]): ReportStep {
+  if (missing.length === 0) return 'periksa'
+  if (stepOf(missing[0]!) === 'anak') return 'anak'
+  return content.classes.some((item) => item.lesson.trim() || item.activity.trim()) ? 'persembahan' : 'pengajaran'
+}
+
 /** Dirapikan dengan cara yang sama seperti di database, jadi isinya bisa dibandingkan. */
 export const tidyReport = (content: ReportContent): ReportContent => ({
   ...content,

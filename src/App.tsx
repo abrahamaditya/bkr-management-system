@@ -4,6 +4,7 @@ import { Gate } from './auth/Gate'
 import { useSession } from './auth/session'
 import { AppShell } from './components/AppShell'
 import { ToastProvider } from './components/data'
+import { UpdatePrompt } from './components/UpdatePrompt'
 import { AttendanceProvider } from './data/attendance'
 import { DataProvider } from './data/provider'
 import { PushLink } from './data/push'
@@ -16,7 +17,6 @@ import { CardPayments } from './screens/CardPayments'
 import { Cards } from './screens/Cards'
 import { ClosePeriod } from './screens/ClosePeriod'
 import { EditKid, NewKid } from './screens/KidForm'
-import { FollowUp } from './screens/FollowUp'
 import { Flock, HelperFlockScreen } from './screens/Flock'
 import { FlockForm } from './screens/FlockForm'
 import { EditHelper, NewHelper } from './screens/HelperForm'
@@ -28,7 +28,6 @@ import { Menu } from './screens/Menu'
 import { MyRoster } from './screens/MyRoster'
 import { Ranking } from './screens/Ranking'
 import { Report } from './screens/Report'
-import { ReportPosts } from './screens/ReportPosts'
 import { RosterScreen } from './screens/Roster'
 import { RosterFormat } from './screens/RosterFormat'
 import { EditService, NewService } from './screens/ServiceForm'
@@ -61,9 +60,7 @@ const Screens = () => (
             <Route path="kegiatan/baru" element={<NewService />} />
             <Route path="kegiatan/:serviceId/ubah" element={<EditService />} />
             {branch.features.serviceReport && <Route path="kegiatan/:serviceId/laporan" element={<ServiceReportScreen />} />}
-            {branch.features.serviceReport && <Route path="koordinator" element={<SuperadminOnly to="/"><ReportPosts /></SuperadminOnly>} />}
-            <Route path="laporan" element={<Report />} />
-            {branch.features.followUp && <Route path="follow-up" element={<FollowUp />} />}
+            <Route path="rekap" element={<Report />} />
             {branch.features.cards && <Route path="kartu" element={<Cards />} />}
             {branch.features.cards && <Route path="kartu/uang" element={<CardPayments />} />}
             {branch.features.cards && <Route path="kartu/:batchId" element={<CardBatchScreen />} />}
@@ -93,7 +90,11 @@ const Screens = () => (
 )
 
 export const App = () => (
-  <Gate>
-    <Screens />
-  </Gate>
+  <>
+    <Gate>
+      <Screens />
+    </Gate>
+    {/* Di luar Gate, supaya halaman masuk dan halaman menunggu juga bisa dibuka tanpa internet dan mendapat versi baru. */}
+    <UpdatePrompt />
+  </>
 )

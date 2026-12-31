@@ -57,7 +57,7 @@ describe('Lembar laporan ibadah', () => {
   })
   it('LI-12 jumlah persembahan tidak tertulis untuk yang tidak boleh melihatnya', async () => {
     const { words } = await read(serviceReportPdf(report('Ibadah Reguler I', { offering: null }), content, null))
-    expect(words).toContain('Hanya terlihat koordinator dan superadmin')
+    expect(words).toContain('Hanya terlihat koordinator dan Super Admin')
     expect(words).not.toContain('Rp')
   })
   it('LI-13 enam ibadah dengan banyak kelas tetap satu lembar, dan yang belum dilengkapi tetap terlihat', async () => {

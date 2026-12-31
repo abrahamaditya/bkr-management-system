@@ -1,18 +1,22 @@
 import { CameraOff } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, Chip } from '../components/ui'
+import { Button, QUIET } from '../components/ui'
 import { useKids, useData } from '../data/provider'
 import type { ListedKid } from '../data/attendance'
+import type { ServiceTime } from '../domain/attendance'
 import { startScanner, type ScannerState } from '../lib/scanner'
 import { text } from '../text/id'
 import { KidLine } from './AttendList'
 
-const CORNERS = [
-  'top-0 left-0 border-t-8 border-l-8 rounded-tl-3xl',
-  'top-0 right-0 border-t-8 border-r-8 rounded-tr-3xl',
-  'bottom-0 left-0 border-b-8 border-l-8 rounded-bl-3xl',
-  'bottom-0 right-0 border-b-8 border-r-8 rounded-br-3xl',
-]
+/** Persegi dan di tengah, seperti QR-nya dan seperti bagian gambar yang dibaca lib/scanner. Di luarnya digelapkan. */
+const Aim = () => (
+  <span className="relative aspect-square h-[70%] rounded-[14%] shadow-[0_0_0_100vmax_rgb(0_0_0/0.4)]" aria-hidden="true">
+    <svg viewBox="0 0 100 100" className="absolute inset-0 size-full overflow-visible fill-none stroke-sun" strokeWidth={3} strokeLinecap="round">
+      <path d="M0 26V14A14 14 0 0 1 14 0H26M74 0H86A14 14 0 0 1 100 14V26M100 74V86A14 14 0 0 1 86 100H74M26 100H14A14 14 0 0 1 0 86V74" />
+    </svg>
+    <span className="absolute inset-x-[10%] h-1 animate-sweep rounded-full bg-sun" />
+  </span>
+)
 
 function Camera({ onCode, onSearch }: { onCode: (value: string) => void; onSearch: () => void }) {
   const video = useRef<HTMLVideoElement>(null)
@@ -24,16 +28,8 @@ function Camera({ onCode, onSearch }: { onCode: (value: string) => void; onSearc
 
   const problem = state === 'opening' || state === 'ready' ? null : text.attend.camera[state]
   return (
-    <div className="relative mx-auto h-[min(52dvh,36rem,calc(100vw-2rem))] w-full max-w-xl overflow-hidden rounded-[2rem] bg-shade text-white">
+    <div className="relative h-[min(52dvh,36rem,calc(100vw-2rem))] w-full overflow-hidden rounded-[2rem] bg-shade text-white">
       <video ref={video} muted playsInline aria-label={text.attend.cameraLabel} className={`size-full object-cover ${state === 'ready' ? '' : 'invisible'}`} />
-      {state === 'ready' && (
-        <span className="absolute inset-x-[12%] top-[8%] bottom-[18%]" aria-hidden="true">
-          {CORNERS.map((corner) => (
-            <span key={corner} className={`absolute size-14 border-sun ${corner}`} />
-          ))}
-          <span className="absolute inset-x-4 h-1 animate-sweep rounded-full bg-sun" />
-        </span>
-      )}
       {problem ? (
         <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-1 overflow-y-auto p-5 text-center">
           <CameraOff size={36} strokeWidth={2.6} aria-hidden="true" />
@@ -45,22 +41,28 @@ function Camera({ onCode, onSearch }: { onCode: (value: string) => void; onSearc
           </div>
         </div>
       ) : (
-        <p className="absolute inset-x-0 bottom-3 text-center font-display text-lg font-bold drop-shadow-[0_1px_3px_rgb(0_0_0/0.9)]">
-          {state === 'ready' ? text.attend.aim : text.attend.cameraOpening}
-        </p>
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4">
+          {state === 'ready' && <Aim />}
+          <p className="relative text-center font-display text-lg leading-tight font-bold drop-shadow-[0_1px_3px_rgb(0_0_0/0.9)]">
+            {state === 'ready' ? text.attend.aim : text.attend.cameraOpening}
+          </p>
+        </div>
       )}
     </div>
   )
 }
 
 interface Props {
+  service: ServiceTime
   banner: ReactNode
   present: ListedKid[]
+  /** AB-13 dan AB-14 */
+  notices: (kidId: string) => ReactNode
   onCode: (value: string) => void
   onSearch: () => void
 }
 
-export function ScanPanel({ banner, present, onCode, onSearch }: Props) {
+export function ScanPanel({ service, banner, present, notices, onCode, onSearch }: Props) {
   const last = present[0]
   return (
     <div className="space-y-4">
@@ -68,9 +70,10 @@ export function ScanPanel({ banner, present, onCode, onSearch }: Props) {
       <div className="min-h-28">
         {banner ??
           (last ? (
-            <div>
+            <div className="card p-4">
               <h2 className="mb-1 text-lg text-muted">{text.attend.latest}</h2>
-              <KidLine item={last} />
+              <KidLine item={last} service={service} />
+              <div className="mt-3 empty:hidden">{notices(last.kidId)}</div>
             </div>
           ) : (
             <p className="py-8 text-center font-bold text-muted">{text.attend.noneYet}</p>
@@ -90,9 +93,9 @@ function TryWithoutCamera({ present, onCode }: Pick<Props, 'present' | 'onCode'>
     <section className="rounded-3xl border-2 border-dashed border-line p-4">
       <h2 className="mb-2 text-base text-muted">{text.attend.demoTitle}</h2>
       <div className="grid grid-cols-2 gap-2">
-        <Chip active={false} onClick={() => waiting && onCode(waiting.id)}>{text.attend.demoCard}</Chip>
-        <Chip active={false} onClick={() => last && onCode(last.kidId)}>{text.attend.demoSame}</Chip>
-        <Chip active={false} onClick={() => onCode('bukan-kartu')}>{text.attend.demoUnknown}</Chip>
+        <button type="button" className={`${QUIET} justify-center`} onClick={() => waiting && onCode(waiting.id)}>{text.attend.demoCard}</button>
+        <button type="button" className={`${QUIET} justify-center`} onClick={() => last && onCode(last.kidId)}>{text.attend.demoSame}</button>
+        <button type="button" className={`${QUIET} justify-center`} onClick={() => onCode('bukan-kartu')}>{text.attend.demoUnknown}</button>
       </div>
     </section>
   )

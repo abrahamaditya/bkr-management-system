@@ -78,6 +78,13 @@ describe('Rentang data', () => {
     expect(JSON.stringify(found)).not.toContain('08123456789')
     expect(found).toHaveProperty('possible')
   })
+  it('AN-18 anak terdaftar sebagai anak tetap, dan statusnya bisa diubah pembina', async () => {
+    const kid = await t.addKid('Anak Status')
+    expect(await listed(kid, await scopeNow())).toMatchObject({ one_time: false })
+    await t.one('pembina', 'update public.kids set one_time = true where id = $1 returning id', [kid])
+    expect(await listed(kid, await scopeNow())).toMatchObject({ one_time: true })
+    expect(await call<{ kid: object }>('public.kid_detail($1, $2)', [kid, await scopeNow()])).toMatchObject({ kid: { one_time: true } })
+  })
   it('AN-13 dan X-6 anak tetap tampil, hanya kehadirannya mengikuti rentang', async () => {
     const kid = await t.addKid('Anak Rentang')
     await t.record(await t.addService('Kegiatan Rentang 1'), kid)
@@ -95,9 +102,12 @@ describe('AN-14 kelengkapan data', () => {
     ['kurang', { mobile: null }],
     ['kurang', { address: ' - ' }],
     ['kurang', { birth_date: null }],
-    ['kurang', { parent_name: null, school: null }],
+    ['kurang', { mother_name: null, school: null }],
+    ['kurang', { mother_name: '-', father_name: ' - ' }],
+    ['lengkap', { mother_name: null, father_name: 'Bapak' }],
+    ['lengkap', { mother_name: null, guardian_name: 'Oma' }],
   ])('%s kalau %o', async (expected, change) => {
-    const data = { name: 'Lengkap', birth_date: '2018-01-01', address: 'Jl. A', mobile: '0812', parent_name: 'Ibu', school: 'SD', ...change }
+    const data = { name: 'Lengkap', birth_date: '2018-01-01', address: 'Jl. A', mobile: '0812', mother_name: 'Ibu', school: 'SD', ...change }
     const keys = Object.keys(data)
     const { id } = await t.one<{ id: string }>(
       'pembina',
@@ -108,15 +118,32 @@ describe('AN-14 kelengkapan data', () => {
   })
 })
 
+describe('AN-1 Papi, Mami, dan Lainnya', () => {
+  it('disimpan terpisah, digabung otomatis, dan gabungannya tidak bisa diisi langsung', async () => {
+    const kid = await t.addKid('Anak Orang Tua')
+    const names = () => t.one('pembina', 'select father_name, mother_name, guardian_name, parent_name from public.kids where id = $1', [kid])
+    expect(await names()).toEqual({ father_name: null, mother_name: null, guardian_name: null, parent_name: null })
+    await t.as('pembina', "update public.kids set father_name = ' Bapak ', mother_name = 'Ibu', guardian_name = '  ' where id = $1", [kid])
+    expect(await names()).toEqual({ father_name: 'Bapak', mother_name: 'Ibu', guardian_name: null, parent_name: 'Bapak / Ibu' })
+    await t.as('pembina', "update public.kids set father_name = null, guardian_name = 'Oma' where id = $1", [kid])
+    expect(await names()).toMatchObject({ parent_name: 'Ibu / Oma' })
+    await expect(t.as('pembina', "update public.kids set parent_name = 'Lain' where id = $1", [kid])).rejects.toThrow()
+    const { rows } = await t.db.query<{ kolom: string[] }>("select detail -> 'kolom' as kolom from public.audit_log where action = 'anak_diubah' and subject = $1 order by id", [kid])
+    expect(rows.map((row) => row.kolom)).toEqual([['father_name', 'mother_name'], ['father_name', 'guardian_name']])
+  })
+})
+
 describe('Profil anak', () => {
   it('KG-7 riwayat memakai nama kegiatan terbaru', async () => {
     const kid = await t.addKid('Anak Riwayat')
     const id = await t.addService('Nama Lama')
     await t.record(id, kid)
     await t.as('pembina', `update public.services set name = 'Nama Baru' where id = $1`, [id])
-    const detail = await call<{ attended: number; days: { attended: { name: string; service_id: string }[] }[] }>('public.kid_detail($1, $2)', [kid, await scopeNow()])
+    const detail = await call<{ attended: number; days: { attended: { name: string; service_id: string; method: string; attended_at: string }[] }[] }>('public.kid_detail($1, $2)', [kid, await scopeNow()])
     expect(detail.attended).toBe(1)
-    expect(detail.days.flatMap((day) => day.attended).find((a) => a.service_id === id)?.name).toBe('Nama Baru')
+    const item = detail.days.flatMap((day) => day.attended).find((a) => a.service_id === id)!
+    expect(item).toMatchObject({ name: 'Nama Baru', method: 'Manual' })
+    expect(Date.now() - Date.parse(item.attended_at)).toBeLessThan(86_400_000)
   })
   it('tanggal ibadah sebelum anak didaftarkan tidak dihitung tidak hadir', async () => {
     const past = await t.one<{ scope: string }>('pembina', `insert into public.services (name, service_date, start_time) values ('Lama', private.today() - 10, '09:00') returning scope`)
@@ -196,6 +223,19 @@ describe('Gabung data dobel', () => {
     expect((await t.as('pembina', 'select id from public.kids where id = $1', [remove])).rows).toEqual([])
     const services = (await t.as<{ service_id: string }>('pembina', 'select service_id from public.attendance where kid_id = $1', [keep])).rows.map((r) => r.service_id)
     expect(services.sort()).toEqual([both, only].sort())
+    // Di kegiatan yang dihadiri keduanya, absen dobelnya tidak tersisa (AN-9).
+    expect((await t.db.query('select kid_id from public.attendance where service_id = $1', [both])).rows).toEqual([{ kid_id: keep }])
+    expect((await t.db.query('select id from public.former_kids where id = $1', [remove])).rows).toEqual([])
+  })
+  it('papi, mami, dan lainnya diisi satu per satu, dan nama yang sama tidak ditulis dua kali', async () => {
+    const { keep, remove } = await pair()
+    await clearPoints(remove)
+    await t.db.query("update public.kids set guardian_name = 'Ibu Contoh' where id = $1", [keep])
+    await t.db.query("update public.kids set father_name = 'Bapak Contoh', mother_name = 'ibu contoh', guardian_name = 'Oma Contoh' where id = $1", [remove])
+    const plan = await call<{ filled: string[] }>('public.merge_preview($1, $2)', [keep, remove], 'superadmin')
+    expect(plan.filled).toEqual(['birth_date', 'father_name', 'mobile'])
+    await call('public.merge_kids($1, $2, 1, 1)', [keep, remove], 'superadmin')
+    expect(await t.one('pembina', 'select father_name, mother_name, guardian_name from public.kids where id = $1', [keep])).toEqual({ father_name: 'Bapak Contoh', mother_name: null, guardian_name: 'Ibu Contoh' })
   })
   it('ditolak kalau ada absen baru sejak pratinjau, tanpa mengubah apa pun', async () => {
     const { keep, remove } = await pair()

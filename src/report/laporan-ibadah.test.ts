@@ -17,7 +17,7 @@ const rows = [
   row('2026-12-20', 'Ibadah Reguler I', { status: 'menunggu', numbers: null }),
   row('2026-11-29', 'Ibadah Reguler I', { numbers: { kids: 25, hall: 5, companions: 6, helpers: 12, offering: 750_000, signer: 'Hana Contoh', changes: [] } }),
 ]
-const file = (superadmin: boolean): ReportFile => ({ title: 'Laporan BKR Modernland', range: 'Tahun 2026', through: '27 Des 2026', made: '27 Des 2026', stats: [], parts: [serviceReportsPart(rows, superadmin)] })
+const file = (superadmin: boolean): ReportFile => ({ title: 'Laporan BKR Modernland', range: 'Tahun 2026', through: '27 Des 2026', made: '27 Des 2026', name: '2026', times: [], former: [], parts: [serviceReportsPart(rows, superadmin)] })
 
 describe('Laporan ibadah di menu Laporan', () => {
   it('LI-18 rata-rata dan totalnya hanya dari laporan yang sudah ditandatangani', () => {

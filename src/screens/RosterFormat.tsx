@@ -2,12 +2,15 @@ import { CalendarPlus, ChevronDown, ChevronUp, Pencil, Plus, Trash2 } from 'luci
 import { useState, type FormEvent } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router'
 import { Loaded, useToast } from '../components/data'
-import { BackButton, ErrorNote, FIELD, Field, NameField, NameInput, TextField } from '../components/form'
+import { ErrorNote, FIELD, Field, NameField, NameInput, SubHeader, TextField } from '../components/form'
+import { Frame } from '../components/Frame'
 import { DateField, Select, TimeField } from '../components/picker'
-import { Button, Chip, Sheet } from '../components/ui'
+import { Rows } from '../components/rows'
+import { Button, Chip, Dismiss, QUIET, Sheet } from '../components/ui'
 import type { Roster, RosterBlock, RosterRow } from '../data/api'
 import { useAction, useData } from '../data/provider'
 import { useHelpers, useRoster } from '../data/roster'
+import { addDays, shiftMonth } from '../domain/calendar'
 import { DUTIES, optionsWith, TEAMS } from '../domain/helper'
 import { sectionsOf } from '../domain/roster'
 import { dotted, formatLongDate } from '../domain/time'
@@ -24,7 +27,7 @@ export function RosterFormat() {
   const [params] = useSearchParams()
   const special = /^\d{4}-\d{2}-\d{2}$/.test(params.get('tanggal') ?? '') ? params.get('tanggal') : null
   const query = useRoster((special ?? today).slice(0, 7))
-  return <Loaded query={query}>{(roster) => <Format key={special} roster={roster} special={special} />}</Loaded>
+  return <Loaded page query={query}>{(roster) => <Format key={special} roster={roster} special={special} />}</Loaded>
 }
 
 function Format({ roster, special }: { roster: Roster; special: string | null }) {
@@ -36,20 +39,21 @@ function Format({ roster, special }: { roster: Roster; special: string | null })
   const name = day?.title ?? text.roster.special
   const close = () => setOpen(null)
   return (
-    <div className="mx-auto max-w-2xl px-4 pt-[env(safe-area-inset-top)] pb-8 lg:pt-6">
-      <header className="flex items-center gap-2 py-3">
-        <BackButton fallback="/jadwal" />
-        <h1 className="text-2xl leading-tight lg:text-3xl">{day ? text.roster.format.titleFor(name) : text.roster.format.title}</h1>
-      </header>
-      <p className="text-muted">{special ? text.roster.format.bodyFor(formatLongDate(special)) : text.roster.format.body}</p>
-      <ul className="mt-4 space-y-3">
+    <Frame
+      head={
+        <SubHeader title={day ? text.roster.format.titleFor(name) : text.roster.format.title} fallback="/jadwal">
+          {special && <p className="text-muted">{text.roster.format.bodyFor(formatLongDate(special))}</p>}
+        </SubHeader>
+      }
+    >
+      <Rows>
         {blocks.map((block) => (
           <li key={block.id}>
             <Block block={block} onEdit={() => setOpen({ type: 'block', block })} onRow={(row) => setOpen({ type: 'row', block, row })} />
           </li>
         ))}
-      </ul>
-      <div className="mt-5 grid gap-3">
+      </Rows>
+      <div className="mt-5 grid gap-3 sm:flex sm:flex-wrap">
         <Button onClick={() => setOpen({ type: 'block', block: null })}>
           <Plus size={22} strokeWidth={3.2} aria-hidden="true" />
           {text.roster.format.addService}
@@ -74,7 +78,7 @@ function Format({ roster, special }: { roster: Roster; special: string | null })
       {open?.type === 'row' && <RowSheet block={open.block} row={open.row} blocks={blocks} onClose={close} />}
       {open?.type === 'special' && <SpecialSheet onClose={close} />}
       {open?.type === 'remove-special' && <RemoveSpecial day={special!} name={name} onClose={close} />}
-    </div>
+    </Frame>
   )
 }
 
@@ -82,27 +86,33 @@ function Block({ block, onEdit, onRow }: { block: RosterBlock; onEdit: () => voi
   const move = useAction((api, input: { id: string; up: boolean }) => api.moveRow(input.id, input.up))
   const rows = block.rows.filter((row) => !row.removed)
   return (
-    <details className="card group overflow-hidden">
-      <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 px-5 py-3 [&::-webkit-details-marker]:hidden">
+    <details className="group">
+      <summary className="flex -mx-2 min-h-18 cursor-pointer list-none items-center gap-3 rounded-3xl px-2 py-2.5 hover:bg-tile [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 flex-1">
-          <span className="block font-display text-xl leading-tight font-bold">{text.roster.serviceAt(block.name, dotted(block.time))}</span>
-          <span className="block text-muted">{[block.team, text.roster.format.tasks(rows.length)].filter(Boolean).join(', ')}</span>
+          <span className="block row-title">{text.roster.serviceAt(block.name, dotted(block.time))}</span>
+          <span className="block text-[0.95rem] leading-snug text-muted">{[text.roster.format.tasks(rows.length), block.team].filter(Boolean).join(', ')}</span>
         </span>
-        <ChevronDown size={24} strokeWidth={3} aria-hidden="true" className="shrink-0 text-muted group-open:rotate-180" />
+        <ChevronDown size={20} strokeWidth={3} aria-hidden="true" className="shrink-0 text-muted group-open:rotate-180" />
       </summary>
-      <div className="border-t-2 border-line px-5 pt-3 pb-5">
-        <button type="button" onClick={onEdit} className="-ml-2 flex min-h-11 items-center gap-1.5 rounded-full px-2 font-bold text-primary">
-          <Pencil size={18} strokeWidth={2.8} aria-hidden="true" />
-          {text.roster.format.editService}
-        </button>
+      <div className="card mb-4 px-4 pt-4 pb-3">
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={onEdit} className={QUIET}>
+            <Pencil size={18} strokeWidth={2.6} aria-hidden="true" />
+            {text.roster.format.editService}
+          </button>
+          <button type="button" onClick={() => onRow(null)} className={QUIET}>
+            <Plus size={18} strokeWidth={3} aria-hidden="true" />
+            {text.roster.format.addTask}
+          </button>
+        </div>
         {sectionsOf(rows).map((section) => (
-          <section key={section.name} aria-label={section.name} className="mt-2">
-            <h3 className="text-lg text-muted">{section.name}</h3>
-            <ul className="divide-y-2 divide-line">
+          <section key={section.name} aria-label={section.name} className="mt-4">
+            <h3 className="text-base text-muted">{section.name}</h3>
+            <ul className="divide-y divide-line">
               {section.rows.map((row, i) => (
                 <li key={row.id} className="flex items-center gap-1">
                   <button type="button" aria-label={text.roster.format.editTaskFor(row.name)} onClick={() => onRow(row)} className="min-h-12 min-w-0 flex-1 py-1.5 text-left">
-                    <span className="block leading-tight font-extrabold">{row.name}</span>
+                    <span className="block leading-tight font-bold">{row.name}</span>
                     {row.note && <span className="block text-sm leading-tight text-muted">{row.note}</span>}
                   </button>
                   <Move label={text.roster.format.up(row.name)} icon={ChevronUp} disabled={i === 0 || move.isPending} onClick={() => move.mutate({ id: row.id, up: true })} />
@@ -118,10 +128,6 @@ function Block({ block, onEdit, onRow }: { block: RosterBlock; onEdit: () => voi
           </section>
         ))}
         <ErrorNote error={move.error} className="mt-3" />
-        <Button tone="plain" className="mt-4 w-full text-base" onClick={() => onRow(null)}>
-          <Plus size={20} strokeWidth={3.2} aria-hidden="true" />
-          {text.roster.format.addTask}
-        </Button>
       </div>
     </details>
   )
@@ -138,7 +144,7 @@ function Actions({ pending, onRemove, removeLabel, onClose }: { pending: boolean
   return (
     <div className="grid gap-3 pt-2">
       <Button type="submit" disabled={pending}>{pending ? text.saving : text.save}</Button>
-      <Button tone="plain" onClick={onClose}>{text.cancel}</Button>
+      <Dismiss onClick={onClose}>{text.cancel}</Dismiss>
       {onRemove && (
         <button type="button" disabled={pending} onClick={onRemove} className="flex min-h-12 items-center justify-center gap-2 rounded-full font-bold text-danger">
           <Trash2 size={20} strokeWidth={2.8} aria-hidden="true" />
@@ -156,7 +162,7 @@ function Confirm({ title, body, action, pending, error, onYes, onClose }: { titl
       <ErrorNote error={error} className="mt-4" />
       <div className="mt-6 grid gap-3">
         <Button tone="danger" disabled={pending} onClick={onYes}>{pending ? text.deleting : action}</Button>
-        <Button tone="plain" onClick={onClose}>{text.cancel}</Button>
+        <Dismiss onClick={onClose}>{text.cancel}</Dismiss>
       </div>
     </Sheet>
   )
@@ -199,7 +205,7 @@ function BlockSheet({ block, blocks, special, onClose }: { block: RosterBlock | 
   return (
     <Sheet key="isi" title={block ? text.roster.format.editServiceTitle : text.roster.format.addServiceTitle} onClose={onClose}>
       <form noValidate onSubmit={submit} className="mt-4 space-y-4">
-        <NameField label={text.roster.format.serviceName} kind="hal" value={name} onValue={setName} error={checked ? nameError : null} />
+        <NameField label={text.roster.format.serviceName} placeholder={text.examples.weekly} kind="hal" value={name} onValue={setName} error={checked ? nameError : null} />
         <TimeField label={text.roster.format.time} value={time} onChange={setTime} error={checked ? timeError : null} />
         <Choice label={text.roster.format.team} value={team} onChange={setTeam} empty={text.helpers.noTeamChoice} options={teams.map((item) => [item, item])} />
         {!block && (
@@ -232,7 +238,7 @@ function RowSheet({ block, row, blocks, onClose }: { block: RosterBlock; row: Ro
   const [duty, setDuty] = useState(row?.duty ?? '')
   const [checked, setChecked] = useState(false)
   const [removing, setRemoving] = useState(false)
-  const duties = optionsWith(DUTIES, (useHelpers().data ?? []).flatMap((item) => item.duties).concat(row?.duty ?? []))
+  const duties = optionsWith(DUTIES, row?.duty ? [row.duty] : [])
   const save = useAction((api, input: Parameters<typeof api.saveRow>[0]) => api.saveRow(input))
   const remove = useAction((api, id: string) => api.removeRow(id))
   const nameError = name.trim() === '' ? text.roster.format.missing : null
@@ -260,8 +266,8 @@ function RowSheet({ block, row, blocks, onClose }: { block: RosterBlock; row: Ro
     <Sheet key="isi" title={row ? text.roster.format.editTaskTitle : text.roster.format.addTaskTitle} onClose={onClose}>
       <p className="text-muted">{block.name}</p>
       <form noValidate onSubmit={submit} className="mt-4 space-y-4">
-        <NameField label={text.roster.format.taskName} kind="hal" value={name} onValue={setName} error={checked ? nameError : null} />
-        <TextField label={text.roster.format.taskNote} value={note} onChange={(event) => setNote(event.target.value)} />
+        <NameField label={text.roster.format.taskName} placeholder={text.examples.task} kind="hal" value={name} onValue={setName} error={checked ? nameError : null} />
+        <TextField label={text.roster.format.taskNote} placeholder={text.examples.taskNote} value={note} onChange={(event) => setNote(event.target.value)} />
         <div>
           <div role="group" aria-label={text.roster.format.section}>
             <p className="mb-1.5 font-bold">{text.roster.format.section}</p>
@@ -292,7 +298,8 @@ function RowSheet({ block, row, blocks, onClose }: { block: RosterBlock; row: Ro
   )
 }
 
-function SpecialSheet({ onClose }: { onClose: () => void }) {
+/** month dan onAdded: dibuka dari Buat Jadwal, jadi tanggalnya di bulan itu dan setelahnya kembali ke sana. */
+export function SpecialSheet({ month, onAdded, onClose }: { month?: string; onAdded?: (date: string) => void; onClose: () => void }) {
   const { today } = useData()
   const [title, setTitle] = useState('')
   const [date, setDate] = useState('')
@@ -310,6 +317,13 @@ function SpecialSheet({ onClose }: { onClose: () => void }) {
       { date, title },
       {
         onSuccess: () => {
+          if (onAdded) {
+            // Jadwalnya sendiri belum dibuat, jadi pesannya hanya soal harinya.
+            toast(text.roster.making.added(title.trim()))
+            onAdded(date)
+            onClose()
+            return
+          }
           toast(text.roster.specialAdded(title.trim()))
           navigate(`/jadwal?bulan=${date.slice(0, 7)}&tanggal=${date}`)
         },
@@ -320,8 +334,8 @@ function SpecialSheet({ onClose }: { onClose: () => void }) {
     <Sheet title={text.roster.addSpecialTitle} onClose={onClose}>
       <p className="mt-1 text-muted">{text.roster.addSpecialBody}</p>
       <form noValidate onSubmit={submit} className="mt-4 space-y-4">
-        <NameField label={text.roster.specialTitle} kind="hal" value={title} onValue={setTitle} error={checked ? titleError : null} />
-        <DateField label={text.roster.specialDate} min={today} value={date} onChange={setDate} error={checked ? dateError : null} />
+        <NameField label={text.roster.specialTitle} placeholder={text.examples.special} kind="hal" value={title} onValue={setTitle} error={checked ? titleError : null} />
+        <DateField label={text.roster.specialDate} min={month && `${month}-01` > today ? `${month}-01` : today} max={month && addDays(`${shiftMonth(month, 1)}-01`, -1)} value={date} onChange={setDate} error={checked ? dateError : null} />
         <ErrorNote error={add.error} />
         <Actions pending={add.isPending} onRemove={null} removeLabel="" onClose={onClose} />
       </form>
@@ -329,7 +343,8 @@ function SpecialSheet({ onClose }: { onClose: () => void }) {
   )
 }
 
-function RemoveSpecial({ day, name, onClose }: { day: string; name: string; onClose: () => void }) {
+/** onRemoved: dibuka dari Buat Jadwal, jadi tidak perlu berpindah halaman. */
+export function RemoveSpecial({ day, name, onRemoved, onClose }: { day: string; name: string; onRemoved?: () => void; onClose: () => void }) {
   const navigate = useNavigate()
   const toast = useToast()
   const remove = useAction((api, date: string) => api.removeSpecialDay(date))
@@ -344,7 +359,8 @@ function RemoveSpecial({ day, name, onClose }: { day: string; name: string; onCl
         remove.mutate(day, {
           onSuccess: () => {
             toast(text.deleted)
-            navigate(`/jadwal?bulan=${day.slice(0, 7)}`, { replace: true })
+            if (onRemoved) onRemoved()
+            else navigate(`/jadwal?bulan=${day.slice(0, 7)}`, { replace: true })
           },
         })
       }

@@ -1,8 +1,9 @@
 // Menjalankan aplikasi di atas database contoh yang asli. Jamnya berhenti di Minggu, 27 Desember 2026 pukul 09.20.
 import type { PGlite } from '@electric-sql/pglite'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { createMemoryRouter, RouterProvider } from 'react-router'
 import { expect } from 'vitest'
 import accounts from '../../supabase/local/accounts.json'
 import { openLocalDatabase } from '../../supabase/local/database'
@@ -35,21 +36,27 @@ async function openSample() {
   return db
 }
 
-let previous: { close: () => Promise<void> } | undefined
+let previous: (() => Promise<void>) | undefined
 export async function startServer() {
   cleanup()
+  await previous?.()
   localStorage.clear()
   window.history.replaceState(null, '', '/')
-  await previous?.close()
+  // Keadaan putus dari tes sebelumnya dihapus dengan satu jawaban.
+  const fresh = connect('http://supabase.test', 'kunci-publik', async () => new Response('null'))
+  await fresh.rpc('app_branch')
+  await fresh.auth.stopAutoRefresh()
+  const clients: SupabaseClient[] = []
   const db = (await (await (sample ??= openSample())).clone()) as PGlite
-  previous = db
   const gateway = createGateway(db)
   const server = {
     online: true,
+    /** Situsnya menjawab, tetapi databasenya mati. */
+    down: false,
     /** Isi setiap permintaan, untuk memeriksa apa yang benar-benar dikirim. */
     calls: [] as string[],
     /** Menahan jawaban untuk permintaan yang memuat teks ini, untuk meniru sinyal lambat. */
-    hold: null as { match: string; until: Promise<void> } | null,
+    hold: null as { match: string; until: Promise<void>; /** Database sudah menjawab, tetapi jawabannya lama di jalan. */ answered?: boolean } | null,
     /** Permintaannya sampai ke database, tetapi jawabannya hilang di jalan. */
     loseAnswer: null as string | null,
     setClock: (time: string) => setClock(db, `2026-12-27 ${time}+07`),
@@ -65,27 +72,44 @@ export async function startServer() {
     const call = `${request.method} ${url.pathname}${url.search} ${await request.clone().text()}`.trim()
     server.calls.push(call)
     if (!server.online) throw new TypeError('Failed to fetch')
-    if (server.hold && call.includes(server.hold.match))
-      await Promise.race([
-        server.hold.until,
+    if (server.down && url.host === 'supabase.test') return new Response('<h1>503</h1>', { status: 503 })
+    const hold = server.hold && call.includes(server.hold.match) ? server.hold : null
+    const wait = () =>
+      Promise.race([
+        hold?.until,
         new Promise((_, reject) => request.signal.addEventListener('abort', () => reject(new DOMException('', 'AbortError')))),
       ])
+    if (hold && !hold.answered) await wait()
     const answer = await gateway(request)
+    if (hold?.answered) await wait()
     if (server.loseAnswer && call.includes(server.loseAnswer)) throw new TypeError('Failed to fetch')
     return answer
   }
-  const newClient = () => connect('http://supabase.test', 'kunci-publik', fetcher)
+  function newClient() {
+    const client = connect('http://supabase.test', 'kunci-publik', fetcher)
+    clients.push(client)
+    return client
+  }
+  // Klien yang sesinya sempat dianggap habis terus mencoba masuk lagi di belakang layar. Kalau dibiarkan sampai tes berikutnya,
+  // kegagalannya dikira putus sambungan di sana.
+  previous = async () => {
+    Object.assign(server, { online: true, down: false, hold: null, loseAnswer: null })
+    await Promise.all(clients.map(async ({ auth }) => {
+      await auth.stopAutoRefresh()
+      await auth.getSession()
+    }))
+    await db.close()
+  }
   let googlePage: string | null = null
 
   function open(path = '/') {
     cleanup()
-    render(
-      <MemoryRouter initialEntries={[path]}>
-        <SessionProvider client={newClient()} openPage={(url) => (googlePage = url)}>
-          <App />
-        </SessionProvider>
-      </MemoryRouter>,
+    const element = (
+      <SessionProvider client={newClient()} openPage={(url) => (googlePage = url)}>
+        <App />
+      </SessionProvider>
     )
+    render(<RouterProvider router={createMemoryRouter([{ path: '*', element }], { initialEntries: [path] })} />)
   }
   const keepSession = (account: SampleAccount) => localStorage.setItem(`bkr-${branch.id}-sesi`, JSON.stringify(sessionOf(accounts[account])))
   /** Membuka layar sebagai petugas yang sudah masuk sebelumnya. */
@@ -139,9 +163,9 @@ export async function pickDate(user: User, label: string, date: string) {
   }
   await user.click(calendar.getByRole('button', { name: formatLongDate(date) }))
 }
-export async function pickTime(user: User, label: string, time: string) {
+export async function pickTime(user: User, label: string, time: string, shown = label) {
   const [hour, minute] = time.split(':')
-  await user.click(screen.getByLabelText(label))
+  await user.click(screen.getByLabelText(shown))
   await user.click(panel(label).getByRole('button', { name: `${text.picker.hour} ${hour}` }))
   await user.click(panel(label).getByRole('button', { name: `${text.picker.minute} ${minute}` }))
   await user.click(panel(label).getByRole('button', { name: text.picker.done }))

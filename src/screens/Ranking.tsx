@@ -4,8 +4,10 @@ import { Link } from 'react-router'
 import { KidTrio } from '../components/Art'
 import { Loaded, ScopePicker } from '../components/data'
 import { FilterBar, NoMatch, useList } from '../components/filter'
+import { Highlight, Searched } from '../components/Highlight'
 import { LongList } from '../components/LongList'
 import { Page } from '../components/Page'
+import { Place, RowArrow, Rows } from '../components/rows'
 import { Avatar, KeepPeriod } from '../components/ui'
 import type { KidSummary } from '../data/api'
 import { useData, useKids } from '../data/provider'
@@ -49,7 +51,7 @@ function Board({ kids: all, scope }: { kids: KidSummary[]; scope: string }) {
         {found.length === 0 ? (
           <NoMatch tools={tools}>{text.ranking.noMatch}</NoMatch>
         ) : (
-          <ol className="card mt-4 divide-y-2 divide-line overflow-hidden"><LongList items={found}>{(item) => <Row key={item.kid.id} {...item} best={ranked[0]!.kid.points} />}</LongList></ol>
+          <div className="mt-4"><Rows head={HEAD}><Searched query={query}><LongList items={found}>{(item) => <Row key={item.kid.id} {...item} />}</LongList></Searched></Rows></div>
         )}
       </>
     )
@@ -74,11 +76,7 @@ function Board({ kids: all, scope }: { kids: KidSummary[]; scope: string }) {
         </ol>
       </section>
       <section aria-label={text.ranking.rest} className="mt-5 lg:mt-0">
-        {rest.length > 0 && (
-          <ol className="card divide-y-2 divide-line overflow-hidden">
-            <LongList items={rest}>{(item) => <Row key={item.kid.id} {...item} best={ranked[0]!.kid.points} />}</LongList>
-          </ol>
-        )}
+        {rest.length > 0 && <Rows head={HEAD}><LongList items={rest}>{(item) => <Row key={item.kid.id} {...item} />}</LongList></Rows>}
         {unranked > 0 && <p className="mt-3 text-center font-bold text-muted">{text.ranking.unranked(unranked)}</p>}
       </section>
     </div>
@@ -101,11 +99,11 @@ function Podium({ rank, kid, place }: Ranked & { place: number }) {
     <li className={`min-w-0 flex-1 ${COLUMN[place]}`}>
       <Link to={`/anak/${kid.id}`} className="flex flex-col items-center text-center">
         {rank === 1 && <Crown size={34} strokeWidth={2.4} fill="var(--sun)" className="-mb-1 animate-pop text-[var(--sun-edge)]" aria-hidden="true" />}
-        <span className="rounded-full border-4 border-surface shadow"><Avatar id={kid.id} name={kid.name} size={rank === 1 ? 88 : 68} /></span>
-        <span className="mt-1 line-clamp-2 min-h-10 leading-5 font-extrabold wrap-break-word">{kid.name}</span>
+        <Avatar id={kid.id} name={kid.name} size={rank === 1 ? 104 : 80} className={rank === 1 ? 'animate-bob' : ''} />
+        <span className="mt-1 line-clamp-2 w-full leading-5 font-bold wrap-break-word">{kid.name}</span>
         <span className="mb-2 font-bold text-muted tabular-nums">{text.ranking.points(kid.points)}</span>
         <span
-          className={`flex w-full items-start justify-center rounded-t-2xl pt-2 text-shade font-display text-4xl leading-none font-extrabold ${block.height}`}
+          className={`flex w-full items-start justify-center rounded-t-[1.75rem] pt-3 text-shade font-display text-4xl leading-none font-bold ${block.height}`}
           style={{ background: block.face, boxShadow: `inset 0 -6px 0 ${block.edge}` }}
         >
           <span className="sr-only">{text.ranking.place(rank)}</span>
@@ -116,29 +114,22 @@ function Podium({ rank, kid, place }: Ranked & { place: number }) {
   )
 }
 
-function Row({ rank, kid, best }: Ranked & { best: number }) {
+const HEAD: [string, string] = [text.kids.name, text.kids.pointsColumn]
+function Row({ rank, kid }: Ranked) {
   const { today } = useData()
   return (
     <li>
-      <Link to={`/anak/${kid.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-canvas">
-        <span className="w-8 shrink-0 text-center font-display text-xl font-bold text-muted tabular-nums">
-          <span className="sr-only">{text.ranking.place(rank)}</span>
-          <span aria-hidden="true">{rank}</span>
-        </span>
-        <Avatar id={kid.id} name={kid.name} size={44} />
+      <Link to={`/anak/${kid.id}`} className="flex -mx-2 min-h-20 items-center gap-3 rounded-3xl px-2 py-3.5 hover:bg-tile">
+        <Place rank={rank} />
+        <Avatar id={kid.id} name={kid.name} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-extrabold">{kid.name}</span>
-          <span className="block truncate text-muted">
+          <span className="line-clamp-2 row-title"><Highlight>{kid.name}</Highlight></span>
+          <span className="block text-[0.95rem] leading-snug text-muted">
             {[ageText(ageOn(kid.birthDate, today)), kid.groupName].filter(Boolean).join(', ')}
           </span>
-          <span className="mt-1 block h-2 overflow-hidden rounded-full bg-line" aria-hidden="true">
-            <span className="block h-full rounded-full bg-sun" style={{ width: `${(kid.points / best) * 100}%` }} />
-          </span>
         </span>
-        <span className="shrink-0 text-right font-display text-xl font-bold tabular-nums">
-          {kid.points}
-          <span className="block font-sans text-sm font-bold text-muted">{text.kids.points}</span>
-        </span>
+        <span className="min-w-9 shrink-0 text-right font-display text-lg font-bold tabular-nums">{kid.points}<span className="sr-only"> {text.kids.points}</span></span>
+        <RowArrow />
       </Link>
     </li>
   )

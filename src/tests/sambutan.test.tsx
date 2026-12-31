@@ -43,7 +43,7 @@ describe('Kakak yang baru pertama kali masuk', () => {
 
     const user = await fillAll(userEvent.setup())
     const summary = [...document.querySelectorAll('dl > div')].map((row) => row.textContent)
-    expect(summary).toEqual(['Nama lengkapNathania Pramesti', 'Nama panggilanKak Nia', 'Tanggal lahir17 Agustus 1999', 'AlamatJl. Contoh No. 7, Tangerang'])
+    expect(summary).toEqual(['Nama LengkapNathania Pramesti', 'Nama PanggilanKak Nia', 'Tanggal Lahir17 Agustus 1999', 'AlamatJl. Contoh No. 7, Tangerang'])
     await user.click(screen.getByRole('button', { name: 'Kirim' }))
     expect(await heading('Terima Kasih, Kak Nia!')).toBeInTheDocument()
     expect(await saved()).toEqual({
@@ -53,17 +53,17 @@ describe('Kakak yang baru pertama kali masuk', () => {
     // Yang tersimpan hanya urusan login. Belum ada data gereja di HP ini.
     expect(Object.keys(localStorage).filter((key) => !key.startsWith(`bkr-${branch.id}-sesi`))).toEqual([])
 
-    await user.click(screen.getByRole('button', { name: 'Periksa sekarang' }))
+    await user.click(screen.getByRole('button', { name: 'Periksa Sekarang' }))
     expect(await screen.findByText('Akun Kakak belum disetujui.')).toBeInTheDocument()
 
     await approve()
     await wake()
     expect(await heading('Selamat Datang, Kak Nia!')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Masuk ke aplikasi' }))
-    expect(await heading('Halo, Kak Nia!')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Masuk ke Aplikasi' }))
+    expect(await heading('Shalom, Kak Nia!')).toBeInTheDocument()
     await waitFor(async () => expect(await server.query('select welcomed_at is not null as done from public.profiles where user_id = $1', [NEW.id])).toEqual([{ done: true }]))
     server.open()
-    expect(await heading('Halo, Kak Nia!')).toBeInTheDocument()
+    expect(await heading('Shalom, Kak Nia!')).toBeInTheDocument()
   })
 
   it('nama dari Google sudah terisi, dan nama panggilan bisa dipilih dari sana', async () => {
@@ -77,7 +77,7 @@ describe('Kakak yang baru pertama kali masuk', () => {
     const choices = await screen.findByRole('group', { name: 'Pilihan dari nama lengkap' })
     await user.click(within(choices).getByRole('button', { name: 'Nathania' }))
     expect(screen.getByRole('textbox')).toHaveValue('Nathania')
-    expect(screen.getByText('Halo, Kak Nathania!')).toBeInTheDocument()
+    expect(screen.getByText('Shalom, Kak Nathania!')).toBeInTheDocument()
   })
 
   it('tidak bisa lanjut selama isiannya kosong atau keliru', async () => {
@@ -144,7 +144,7 @@ describe('Kakak yang baru pertama kali masuk', () => {
 
   it('salah pilih akun Google bisa diganti', async () => {
     const user = server.openSignedIn('baru')
-    await user.click(await screen.findByRole('button', { name: 'Ganti akun' }))
+    await user.click(await screen.findByRole('button', { name: 'Ganti Akun' }))
     expect(await screen.findByRole('button', { name: 'Masuk dengan Google' })).toBeInTheDocument()
     expect(localStorage).toHaveLength(0)
   })
@@ -156,20 +156,20 @@ describe('Menunggu disetujui', () => {
     server.openSignedIn('menunggu', '/anak')
     await heading('Terima Kasih, Kak Jess!')
     expect(within(screen.getByRole('list', { name: 'Tahap pendaftaran' })).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-      'Data diri terkirim', 'Menunggu disetujui superadmin', 'Masuk ke aplikasi',
+      'Data diri terkirim', 'Menunggu disetujui Super Admin', 'Masuk ke aplikasi',
     ])
     expect(server.calls.some((call) => /changed_list|today_overview|app_context/.test(call))).toBe(false)
   })
-  it('pesan WhatsApp untuk superadmin memuat nama dan tautan persetujuan', async () => {
+  it('pesan WhatsApp untuk Super Admin memuat nama dan tautan persetujuan', async () => {
     server.openSignedIn('menunggu')
-    const link = await screen.findByRole('link', { name: 'Kabari lewat WhatsApp' })
+    const link = await screen.findByRole('link', { name: 'Kabari Lewat WhatsApp' })
     const message = new URL(link.getAttribute('href')!).searchParams.get('text')
     expect(message).toContain(`saya ${PENDING.name}.`)
     expect(message).toContain('/akun')
   })
   it('data diri bisa diperbaiki', async () => {
     const user = server.openSignedIn('menunggu')
-    await user.click(await screen.findByRole('button', { name: 'Ubah data diri' }))
+    await user.click(await screen.findByRole('button', { name: 'Ubah Data Diri' }))
     await user.click(await screen.findByRole('button', { name: 'Ubah alamat' }))
     const address = await screen.findByRole('textbox')
     await user.clear(address)
@@ -181,10 +181,10 @@ describe('Menunggu disetujui', () => {
   })
   it('keluar saat pemeriksaan sedang berjalan tidak membuka halaman tunggu lagi', async () => {
     const user = server.openSignedIn('menunggu')
-    await screen.findByRole('button', { name: 'Periksa sekarang' })
+    await screen.findByRole('button', { name: 'Periksa Sekarang' })
     let release = () => {}
     server.hold = { match: 'my_account', until: new Promise((resolve) => (release = resolve)) }
-    await user.click(screen.getByRole('button', { name: 'Periksa sekarang' }))
+    await user.click(screen.getByRole('button', { name: 'Periksa Sekarang' }))
     await user.click(screen.getByRole('button', { name: 'Keluar' }))
     await screen.findByRole('button', { name: 'Masuk dengan Google' })
     release()

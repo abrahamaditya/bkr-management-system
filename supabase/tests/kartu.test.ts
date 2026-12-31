@@ -16,7 +16,7 @@ const refused = (work: Promise<unknown>, message: string | RegExp) => expect(wor
 
 interface Overview {
   next_number: number
-  waiting: { id: string; name: string; days: number; ready: boolean; reason: string | null; paid_on: string | null; paid_with: string | null }[]
+  waiting: { id: string; name: string; days: number; ready: boolean; old: boolean; allowed: boolean; missing: string[]; reason: string | null; paid_on: string | null; paid_with: string | null }[]
   batches: { id: string; number: number; printed_at: string | null; kids: number; undelivered: number }[]
 }
 interface Batch {
@@ -54,9 +54,14 @@ async function attend(kid: string, date: string, time = '09:00') {
     [kid, date, time],
   )
 }
-/** Anak baru yang hadir di beberapa hari berbeda, mulai dari kemarin ke belakang. */
-async function comes(name: string, days: number) {
+const FULL = { birth_date: '2019-03-05', mother_name: 'Ibu Contoh', mobile: '081200000000', address: 'Jl. Contoh No. 1' }
+const change = async (kid: string, data: Record<string, string | null>) => {
+  for (const [column, value] of Object.entries(data)) await t.as('pembina', `update public.kids set ${column} = $2 where id = $1`, [kid, value])
+}
+/** Anak baru dengan data lengkap yang hadir di beberapa hari berbeda, mulai dari kemarin ke belakang. */
+async function comes(name: string, days: number, data: Record<string, string | null> = {}) {
   const kid = await t.addKid(name)
+  await change(kid, { ...FULL, ...data })
   for (let i = 1; i <= days; i += 1) await attend(kid, await day(`private.today() - ${i * 7}`))
   return kid
 }
@@ -71,7 +76,7 @@ async function print(kids: number) {
 describe.runIf(branch === 'arcadia')('Arcadia', () => {
   it('tidak memakai kartu sama sekali', async () => {
     const kid = await t.addKid('Andi')
-    for (const work of [() => overview(), () => start(1), () => call('kid_card', [kid]), () => report(kid), () => payments()]) await refused(work(), 'kartu_tidak_tersedia')
+    for (const work of [() => overview(), () => start(1), () => call('kid_card', [kid]), () => report(kid), () => payments(), () => call('allow_card', [kid, true])]) await refused(work(), 'kartu_tidak_tersedia')
   })
 })
 
@@ -89,6 +94,50 @@ describe.runIf(branch === 'mdl')('Kartu', () => {
 
     await attend(three, await today())
     expect(await queue()).toEqual([['Tiga', null]])
+  })
+  it('KR-5 anak yang datanya belum lengkap menunggu sampai diisi, kecuali sekolahnya', async () => {
+    const kid = await comes('Andi', 4, { birth_date: null, address: '-' })
+    await comes('Balita', 4)
+    expect((await overview()).waiting.map((row) => [row.name, row.ready, row.missing])).toEqual([['Andi', false, ['birth_date', 'address']], ['Balita', true, []]])
+    await refused(start(2), 'data_berubah')
+    await change(kid, { birth_date: '2018-01-02' })
+    expect(await queue()).toEqual([['Balita', null]])
+    await change(kid, { address: 'Jl. Contoh No. 2' })
+    expect(await queue()).toEqual([['Andi', null], ['Balita', null]])
+  })
+  it('KR-5 umur dihitung per 1 Juli tahun ajaran ini, dan yang sudah 11 tahun tidak dicetak', async () => {
+    const july = await day('private.school_year()')
+    expect(july).toMatch(/-07-01$/)
+    expect(await day(`case when date '${july}' <= private.today() and private.today() < date '${july}' + interval '1 year' then private.today() end`)).toBe(await today())
+    await comes('Pas', 4, { birth_date: await day(`date '${july}' - interval '11 years'`) })
+    await comes('Sehari', 4, { birth_date: await day(`date '${july}' - interval '11 years' + interval '1 day'`) })
+    expect((await overview()).waiting.map((kid) => [kid.name, kid.old, kid.ready])).toEqual([['Pas', true, false], ['Sehari', false, true]])
+    expect(await overview()).toMatchObject({ age_limit: 11, school_year: july })
+  })
+  it('KR-14 anak 11 tahun ke atas yang belum kelas 6 bisa tetap dicetak, hanya di tahun ajaran itu', async () => {
+    const kid = await comes('Andi', 4, { birth_date: '2010-01-01', mobile: null })
+    await call('allow_card', [kid, true])
+    await call('allow_card', [kid, true])
+    // Izin ini hanya untuk umurnya. Datanya tetap harus lengkap.
+    expect(await queue()).toEqual([])
+    await change(kid, { mobile: '081200000001' })
+    expect(await queue()).toEqual([['Andi', null]])
+    expect(await call('kid_card', [kid])).toMatchObject({ waiting: { ready: true, old: true, allowed: true, missing: [] } })
+    await t.db.exec("update public.card_age_passes set school_year = school_year - interval '1 year'")
+    expect(await queue()).toEqual([])
+    await call('allow_card', [kid, true])
+    await call('allow_card', [kid, false])
+    expect(await queue()).toEqual([])
+    await refused(call('allow_card', [kid, true], 'stranger'), 'tidak_punya_akses')
+    await refused(call('allow_card', [kid, true], 'anon'), 'permission denied')
+    await refused(t.as('superadmin', 'select * from public.card_age_passes'), 'permission denied')
+  })
+  it('KR-4 cetak ulang tidak terhalang umur dan data yang kosong', async () => {
+    const kid = await comes('Andi', 4)
+    await print(1)
+    await change(kid, { birth_date: '2010-01-01', address: null })
+    await report(kid)
+    expect(await queue()).toEqual([['Andi', 'hilang']])
   })
   it('KR-10 dua kegiatan di hari yang sama dihitung sekali, dan hadir lebih dari 2 bulan lalu tidak dihitung', async () => {
     const twice = await comes('Dobel', 3)
@@ -273,6 +322,17 @@ describe.runIf(branch === 'mdl')('Kartu', () => {
     await deliver(kid)
     await deliver(kid, false)
     expect(await kinds(kid)).toEqual(['dicetak', 'diambil', 'batal_diambil'])
+  })
+  it('KR-9 cetak ulang tanpa alasan tetap tercatat dicetak ulang', async () => {
+    const kid = await comes('Andi', 4)
+    await print(1)
+    // Seperti kartu dari Google Sheets yang alasan cetak ulangnya tidak ditulis.
+    await t.db.query('update public.kids set card_printed = false where id = $1', [kid])
+    await comes('Budi', 4)
+    const second = await print(2)
+    expect((await batch(second)).kids.map((item) => [item.name, item.reason])).toEqual([['Andi', null], ['Budi', null]])
+    expect(await kinds(kid)).toEqual(['dicetak', 'dicetak_ulang'])
+    expect((await t.db.query<{ n: number }>(`select count(*)::int as n from public.card_events where kind = 'dicetak'`)).rows[0]!.n).toBe(2)
   })
   it('KR-9 riwayat kartu ikut pindah saat data dobel digabung', async () => {
     const [keep, remove] = [await t.addKid('Andi'), await comes('Andi Dobel', 4)]

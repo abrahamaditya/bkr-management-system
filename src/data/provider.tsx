@@ -3,14 +3,16 @@ import {
   type DehydratedState, type QueryKey, type UseQueryOptions,
 } from '@tanstack/react-query'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { createContext, use, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { use, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSession } from '../auth/session'
 import { Notice, Opening } from '../components/Notice'
 import { Button } from '../components/ui'
 import { jakartaDate } from '../domain/time'
+import { cutText, errorText, useCut } from '../lib/connection'
 import { text } from '../text/id'
 import { AppError, createApi, markVersion, versionOf, type Api, type KidSummary, type Service } from './api'
-import { CACHE_KEY, canSave } from './cache-key'
+import { CACHE_KEY, canSave, OLD_CACHE_KEY } from './cache-key'
+import { ClockContext, DataContext } from './contexts'
 
 declare module '@tanstack/react-query' {
   interface Register {
@@ -45,6 +47,7 @@ function openCache() {
       mutations: { networkMode: 'always' },
     },
   })
+  localStorage.removeItem(OLD_CACHE_KEY)
   try {
     const saved = JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null') as Saved | null
     if (saved && Date.now() - saved.at < 14 * DAY) {
@@ -100,7 +103,7 @@ function keepCache(queries: QueryClient) {
   }
 }
 
-interface AppData {
+export interface AppData {
   api: Api
   /** Periode (Arcadia) atau tahun (MDL) yang sedang dilihat. */
   scope: string
@@ -111,14 +114,14 @@ interface AppData {
   today: string
   /** Akun yang menunggu disetujui. Selalu 0 untuk selain superadmin. */
   pendingAccounts: number
-  /** Waktu data terakhir diterima kalau sekarang tidak tersambung. */
-  offlineSince: Date | null
+  /** Waktu data terakhir diterima, untuk disebut selama tidak tersambung. */
+  receivedAt: Date
 }
-const DataContext = createContext<AppData | null>(null)
-const ClockContext = createContext<Date | null>(null)
 
 function Connected({ api, children }: { api: Api; children: ReactNode }) {
   const { retry: recheckAccess } = useSession()
+  const cut = useCut()
+  const queries = useQueryClient()
   const context = useQuery({
     queryKey: ['context'],
     queryFn: async (): Promise<Context> => {
@@ -131,8 +134,21 @@ function Connected({ api, children }: { api: Api; children: ReactNode }) {
       return { ...rest, scopes, receivedAt: Date.now() }
     },
     refetchOnMount: 'always',
-    refetchInterval: (query) => (query.state.status === 'error' ? 15_000 : 5 * 60_000),
+    // Selama putus, permintaan ini juga yang memeriksa apakah sudah tersambung lagi.
+    refetchInterval: (query) => (cut || query.state.status === 'error' ? 10_000 : 5 * 60_000),
   })
+  // Halaman yang gagal selama putus mengambil datanya sendiri begitu tersambung lagi.
+  const wasCut = useRef(false)
+  useEffect(() => {
+    if (!cut && wasCut.current) void queries.invalidateQueries()
+    wasCut.current = cut !== null
+  }, [cut, queries])
+  const { refetch } = context
+  useEffect(() => {
+    const again = () => void refetch({ cancelRefetch: false })
+    window.addEventListener('online', again)
+    return () => window.removeEventListener('online', again)
+  }, [refetch])
   const [chosen, setScope] = useState<string | null>(null)
   const [tick, setTick] = useState(() => Date.now())
   useEffect(() => {
@@ -145,7 +161,6 @@ function Connected({ api, children }: { api: Api; children: ReactNode }) {
   const offset = info ? new Date(info.now).getTime() - info.receivedAt : 0
   const now = useMemo(() => new Date(Math.max(tick, info?.receivedAt ?? 0) + offset), [tick, offset, info?.receivedAt])
   const today = jakartaDate(now)
-  const offline = context.fetchStatus === 'paused' || (context.isRefetchError && context.error.code === 'offline')
 
   const value = useMemo<AppData | null>(() => {
     if (!info) return null
@@ -159,18 +174,20 @@ function Connected({ api, children }: { api: Api; children: ReactNode }) {
       currentScope,
       today,
       pendingAccounts: info.pendingAccounts ?? 0,
-      offlineSince: offline ? new Date(info.receivedAt + offset) : null,
+      receivedAt: new Date(info.receivedAt + offset),
     }
-  }, [api, chosen, info, offline, offset, today])
+  }, [api, chosen, info, offset, today])
 
-  if (!value)
-    return context.isPending && context.fetchStatus !== 'paused' ? (
-      <Opening />
-    ) : (
-      <Notice title={text.login.unreachableTitle} body={text.login.unreachableBody}>
-        <Button onClick={() => void context.refetch()}>{text.login.retry}</Button>
+  if (!value) {
+    if (context.isPending && context.fetchStatus !== 'paused' && !cut) return <Opening />
+    const code = context.error?.code ?? 'offline'
+    const { title, body } = code === 'offline' ? cutText(cut) : { title: text.crash.data, body: errorText(code) }
+    return (
+      <Notice title={title} body={body}>
+        <Button onClick={() => void refetch()}>{text.login.retry}</Button>
       </Notice>
     )
+  }
   return (
     <DataContext value={value}>
       <ClockContext value={now}>{children}</ClockContext>
@@ -214,6 +231,12 @@ export function useKids(scope: string) {
   const { api } = useData()
   return useChangedList(['kids', scope], (old: KidSummary[] | undefined) => api.kids(scope, old))
 }
+const byId = (kids: KidSummary[] | undefined): ReadonlyMap<string, KidSummary> => new Map(kids?.map((kid) => [kid.id, kid]))
+/** Data anak menurut ID-nya, untuk layar yang hanya memegang daftar hadir. */
+export function useKidIndex() {
+  const kids = useKids(useData().currentScope).data
+  return useMemo(() => byId(kids), [kids])
+}
 export function useKid(id: string, scope: string) {
   const { api } = useData()
   return useQuery({ queryKey: ['kid', id, scope], queryFn: () => api.kid(id, scope) })
@@ -221,6 +244,15 @@ export function useKid(id: string, scope: string) {
 export function useServices(scope: string) {
   const { api } = useData()
   return useChangedList(['services', scope], (old: Service[] | undefined) => api.services(scope, old))
+}
+const NONE: Service[] = []
+/** Kegiatan yang akan datang di tahun depan, supaya akhir Desember tetap terlihat apa yang berikutnya. Hanya untuk tahun berjalan. */
+export function useNextYear(scope: string) {
+  const { currentScope, scopes } = useData()
+  const next = String(Number(currentScope) + 1)
+  const ahead = scope === currentScope && scopes.includes(next)
+  const { data } = useServices(ahead ? next : scope)
+  return ahead ? (data ?? NONE) : NONE
 }
 /** Tanggal ikut di kuncinya, jadi lewat tengah malam jadwalnya diambil ulang. */
 export function useToday() {
@@ -243,6 +275,7 @@ export function useAction<Input, Result>(work: (api: Api, input: Input) => Promi
       for (const name of ['kids', 'services', 'helpers'])
         queries.setQueriesData<{ id: string }[]>({ queryKey: [name] }, (list) => list?.filter((item) => item.id !== id))
     },
-    onSettled: () => void queries.invalidateQueries(),
+    // Daftar yang masih dimuat pertama kali bisa menjawab dengan isi sebelum perubahan ini. Permintaan itu dibatalkan, lalu diambil lagi.
+    onSettled: () => void queries.cancelQueries({ predicate: ({ state }) => state.data === undefined }).then(() => queries.invalidateQueries()),
   })
 }

@@ -43,6 +43,29 @@ describe.skipIf(branch.id === 'arcadia')('Scan kartu', () => {
     expect(announced()).toContain('Hadir pukul 09.20')
   })
 
+  it('AB-13 dan AB-14 pengingatnya ikut hasil scan dan tetap terlihat sampai anak berikutnya', async () => {
+    // Hanya menghitung penutup hasil scan, karena setiap permintaan ke server juga punya batas waktu sendiri.
+    const start = globalThis.setTimeout
+    let closing = 0
+    const timers = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((...call: Parameters<typeof setTimeout>) => {
+      if (new Error().stack!.includes('Attend.tsx')) closing++
+      return start(...call)
+    }) as typeof setTimeout)
+    await scan(DOMINIC)
+    expect(announced()).toContain('Data belum lengkapTanyakan nomor HP.Lengkapi DataKartu belum diambilKartunya sudah dicetak.Sudah Diambil')
+    expect(closing).toBe(0)
+    // Benaya datanya lengkap dan kartunya sudah diambil, jadi hasilnya hilang sendiri seperti biasa.
+    await scan('MPLD-1093')
+    expect(announced()).toContain('Benaya Kurnia')
+    expect(announced()).not.toMatch(/Data belum lengkap|Kartu belum diambil/)
+    expect(closing).toBe(1)
+    // Kartu yang sama discan lagi, pengingatnya muncul lagi.
+    await scan(DOMINIC)
+    expect(announced()).toContain('Sudah absen pukul 09.20')
+    expect(announced()).toContain('Kartu belum diambil')
+    timers.mockRestore()
+  })
+
   it('AB-7 huruf kecil dan spasi di QR tetap dikenali', async () => {
     await scan(` ${DOMINIC.toLowerCase()}\n`)
     expect(announced()).toContain('Dominic Suryanto')

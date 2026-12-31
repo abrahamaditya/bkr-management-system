@@ -258,6 +258,30 @@ describe.runIf(__BRANCH__ === 'mdl')('Laporan ibadah', () => {
     ])
   })
 
+  it('PB-7: pasukan setiap ibadah ikut dikirim, dan yang ditunjuk otomatis menjadi anggotanya', async () => {
+    const teamsOf = async (id: string) => (await t.db.query<{ teams: string[] }>('select teams from public.helpers where id = $1', [id])).rows[0]!.teams
+    await t.db.query("update public.helpers set teams = '{Pasukan 4}' where id = $1", [ids.lina])
+    await posts('Ibadah Reguler II', [ids.lina], [], [ids.kiki])
+    await posts('Ibadah Reguler II', [ids.lina], [], [ids.kiki])
+    expect(await teamsOf(ids.lina)).toEqual(['Pasukan 4', 'Pasukan 2'])
+    expect(await teamsOf(ids.kiki)).toContain('Pasukan 2')
+    const { r } = await t.one<{ r: { teams: { name: string; service: string; time: string }[] } }>('pembina', 'select public.report_post_list() as r')
+    expect(r.teams[0]).toEqual({ name: 'Pasukan 1', service: 'Ibadah Reguler I', time: '07:30' })
+    expect(r.teams).toContainEqual({ name: 'Pasukan 6', service: 'Ibadah Reguler VI', time: '18:30' })
+  })
+
+  it('PB-7: status satu kakak diubah tanpa menyentuh pengurus lain di ibadah itu', async () => {
+    const set = (value: Record<string, string | null>, who: Who = 'superadmin') => t.as(who, 'select public.set_helper_posts($1, $2)', [ids.lina, JSON.stringify(value)])
+    const list = async () => (await t.db.query<{ line: string }>("select r.service_name || ' ' || r.post || ' ' || h.name as line from public.report_posts r join public.helpers h on h.id = r.helper_id order by 1")).rows.map((row) => row.line)
+    await expect(set({ 'Ibadah Reguler I': 'wakil' }, 'stranger')).rejects.toThrow('khusus_superadmin')
+    await expect(set({ 'Ibadah Reguler I': 'ketua' })).rejects.toThrow(/check constraint/)
+    await set({ 'Ibadah Reguler I': 'wakil', 'Ibadah Reguler II': 'penggerak' })
+    expect(await list()).toEqual(['Ibadah Reguler I koordinator Kiki Contoh', 'Ibadah Reguler I wakil Lina Contoh', 'Ibadah Reguler II penggerak Lina Contoh'])
+    expect((await t.db.query<{ teams: string[] }>('select teams from public.helpers where id = $1', [ids.lina])).rows[0]!.teams).toEqual(expect.arrayContaining(['Pasukan 1', 'Pasukan 2']))
+    await set({ 'Ibadah Reguler I': null })
+    expect(await list()).toEqual(['Ibadah Reguler I koordinator Kiki Contoh', 'Ibadah Reguler II penggerak Lina Contoh'])
+  })
+
   it('LI-10: tanda tangan digambar sekali, lalu dipakai lagi oleh pemiliknya saja', async () => {
     const version = await save('pembina', 0, await filled(), 100_000)
     await submit('pembina', version)

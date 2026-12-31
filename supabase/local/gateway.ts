@@ -48,7 +48,7 @@ export function sessionOf(user: LocalAccount) {
 
 const SAMPLE_LABELS: Record<keyof typeof accounts, string> = {
   pembina: 'Kakak Pembina',
-  superadmin: 'Superadmin',
+  superadmin: 'Super Admin',
   baru: 'Akun baru yang belum pernah masuk',
   menunggu: 'Akun yang menunggu disetujui',
 }

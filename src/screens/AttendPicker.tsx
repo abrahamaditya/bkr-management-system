@@ -1,8 +1,12 @@
-import { ChevronRight } from 'lucide-react'
 import { Link, Navigate } from 'react-router'
 import { KidTrio } from '../components/Art'
-import { keyStyle } from '../components/ui'
 import { Loaded } from '../components/data'
+import { Blank } from '../components/Frame'
+import { Puppet } from '../components/Puppet'
+import { Page } from '../components/Page'
+import { LinkRow, Rows } from '../components/rows'
+import { serviceLook } from '../components/serviceLook'
+import { keyStyle } from '../components/ui'
 import type { Service } from '../data/api'
 import { useNow, useToday } from '../data/provider'
 import { attendanceWindow, serviceStatus } from '../domain/attendance'
@@ -12,7 +16,7 @@ import { text } from '../text/id'
 /** Pintu tombol Absen: langsung masuk kalau hanya satu kegiatan yang sedang buka. */
 export function AttendPicker() {
   const query = useToday()
-  return <Loaded query={query}>{(data) => <Picker todays={data.services} />}</Loaded>
+  return <Loaded page query={query}>{(data) => <Picker todays={data.services} />}</Loaded>
 }
 
 function Picker({ todays }: { todays: Service[] }) {
@@ -23,7 +27,7 @@ function Picker({ todays }: { todays: Service[] }) {
   if (live.length === 0) {
     const next = todays.find((s) => serviceStatus(s, now) === 'upcoming')
     return (
-      <div className="mx-auto flex max-w-md flex-col items-center px-6 pt-20 text-center">
+      <Blank>
         <KidTrio className="w-60" />
         <h1 className="mt-6 text-3xl leading-tight">{text.attend.noneTitle}</h1>
         <p className="mt-2 text-lg text-muted">
@@ -36,28 +40,21 @@ function Picker({ todays }: { todays: Service[] }) {
         <Link to="/" className="key mt-6 w-full" style={keyStyle('primary')}>
           {text.attend.toToday}
         </Link>
-      </div>
+      </Blank>
     )
   }
 
   return (
-    <div className="mx-auto max-w-xl px-4 pt-[calc(2rem+env(safe-area-inset-top))] lg:pt-14">
-      <h1 className="text-3xl leading-tight">{text.attend.pickTitle}</h1>
-      <ul className="mt-5 space-y-3">
-        {live.map((service) => (
-          <li key={service.id}>
-            <Link to={`/absen/${service.id}`} className="card flex items-center gap-3 p-5 hover:border-primary/50">
-              <span className="min-w-0 flex-1">
-                <span className="block font-display text-xl leading-tight font-bold">{service.name}</span>
-                <span className="font-semibold text-muted">
-                  {formatClock(toInstant(service.date, service.time))}, {text.today.present(service.present)}
-                </span>
-              </span>
-              <ChevronRight size={28} strokeWidth={3} className="text-primary" aria-hidden="true" />
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <Page title={text.attend.pickTitle}>
+      <div>
+        <Rows>
+          {live.map((service) => (
+            <LinkRow key={service.id} to={`/absen/${service.id}`} lead={<Puppet {...serviceLook(service.name)} place="box" className="size-14" />} title={service.name}>
+              {formatClock(toInstant(service.date, service.time))}, {text.today.present(service.present)}
+            </LinkRow>
+          ))}
+        </Rows>
+      </div>
+    </Page>
   )
 }

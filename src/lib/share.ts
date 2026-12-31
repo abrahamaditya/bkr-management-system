@@ -4,8 +4,11 @@ import { saveFile } from './download'
 const onPhone = () => window.matchMedia?.('(pointer: coarse)').matches ?? false
 const cancelled = (error: unknown) => error instanceof DOMException && error.name === 'AbortError'
 
+export const sharesFiles = (files: File[]) => onPhone() && Boolean(navigator.canShare?.({ files }))
+export const sharesText = (text: string) => onPhone() && Boolean(navigator.canShare?.({ text }))
+
 export async function shareFiles(files: File[]) {
-  if (onPhone() && navigator.canShare?.({ files })) {
+  if (sharesFiles(files)) {
     try {
       return await navigator.share({ files })
     } catch (error) {
@@ -17,7 +20,7 @@ export async function shareFiles(files: File[]) {
 
 /** 'copied' berarti teksnya ada di papan klip dan tinggal ditempel. */
 export async function shareText(text: string): Promise<'shared' | 'copied' | 'failed'> {
-  if (onPhone() && navigator.canShare?.({ text })) {
+  if (sharesText(text)) {
     try {
       await navigator.share({ text })
       return 'shared'

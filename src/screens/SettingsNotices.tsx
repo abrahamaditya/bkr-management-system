@@ -29,7 +29,7 @@ export function Notices() {
 
 const Blocked = ({ reason }: { reason: PushBlocker }) => (
   <>
-    <p className={reason === 'denied' ? 'rounded-2xl bg-warn-soft px-4 py-3 font-bold text-warn' : 'text-lg leading-snug'}>{copy.blocked[reason]}</p>
+    <p className={`leading-snug ${reason === 'denied' ? 'font-bold text-warn' : ''}`}>{copy.blocked[reason]}</p>
     {reason === 'install' && (
       <>
         <ol className="mt-3 space-y-2">
@@ -68,19 +68,19 @@ function Choices({ endpoint, settings }: { endpoint: string | null; settings: Pu
   const sample = useAction((api) => api.sendSampleNotice(endpoint!))
   return (
     <>
-      {!settings.linked && <p className="mb-4 rounded-2xl bg-warn-soft px-4 py-3 leading-snug font-bold text-warn">{copy.notLinked}</p>}
+      {!settings.linked && <p className="mb-3 leading-snug font-bold text-warn">{copy.notLinked}</p>}
       <Toggle label={copy.on} body={copy.onBody} checked={power.isPending ? power.variables : settings.on} onChange={(on) => !power.isPending && power.mutate(on)} />
       <ErrorNote error={power.error ?? save.error ?? quiet.error ?? sample.error} className="mt-3" />
       {settings.on && (
         <>
-          <div className="mt-4 border-t-2 border-line pt-4">
-            <h3 className="mb-3 text-lg leading-tight">{copy.kinds}</h3>
+          <div className="mt-4 border-t border-line pt-4">
+            <h3 className="sr-only">{copy.kinds}</h3>
             <div className="space-y-4">
               {KINDS.map((kind) => (
                 <Toggle
                   key={kind}
                   label={copy[kind]}
-                  body={copy[`${kind}Body`]}
+                  body={kind === 'jadwal' ? undefined : copy[`${kind}Body`]}
                   checked={choices[kind]}
                   onChange={(on) => {
                     const next = { ...choices, [kind]: on }
@@ -92,7 +92,7 @@ function Choices({ endpoint, settings }: { endpoint: string | null; settings: Pu
             </div>
             <p className="mt-4 text-[0.95rem] leading-snug text-muted">{copy.leave}</p>
           </div>
-          <div className="mt-4 border-t-2 border-line pt-4">
+          <div className="mt-4 border-t border-line pt-4">
             <Toggle
               label={copy.quiet}
               body={copy.quietBody}

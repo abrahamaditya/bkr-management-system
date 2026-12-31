@@ -11,7 +11,7 @@ beforeEach(async () => {
 })
 
 const button = (name: string | RegExp) => screen.findByRole('button', { name })
-const kidNames = () => screen.getAllByRole('link', { name: /(hadir|poin)$/ }).map((link) => within(link).getAllByText(/./)[1]!.textContent)
+const kidNames = () => screen.getAllByRole('link', { name: /(hadir|poin)$/ }).map((link) => link.querySelector('.row-title')!.textContent)
 const countKids = async (sql = 'true') => (await server.query<{ n: number }>(`select count(*)::int n from public.kids where ${sql}`))[0]!.n
 
 describe('Daftar Anak', () => {
@@ -20,18 +20,27 @@ describe('Daftar Anak', () => {
     expect(await screen.findByText('20 anak')).toBeInTheDocument()
     await user.type(screen.getByRole('searchbox'), 'kez')
     expect(await screen.findByText('2 dari 20 anak')).toBeInTheDocument()
+    // Potongan yang cocok ditandai di setiap nama, dan namanya tetap terbaca utuh.
+    const marks = () => [...document.querySelectorAll('mark')].map((mark) => mark.textContent)
+    expect(marks()).toEqual(['Kez', 'Kez'])
+    for (const name of kidNames()) expect(name).toMatch(/kez/i)
     await user.clear(screen.getByRole('searchbox'))
+    expect(await screen.findByText('20 anak')).toBeInTheDocument()
+    expect(marks()).toEqual([])
     await user.type(screen.getByRole('searchbox'), 'hvsa')
     expect(await screen.findByText('1 dari 20 anak')).toBeInTheDocument()
     expect(kidNames()).toEqual(['Dominic Suryanto'])
+    // ID selalu tertulis di bawah nama, jadi potongan ID yang dicari juga terlihat.
+    expect(marks()).toEqual(['HVSA'])
+    expect(screen.getByRole('link', { name: /Dominic Suryanto/ })).toHaveTextContent(/HVSA-\d{4}/)
   })
   it('AN-13 mengganti rentang mengubah angka, anaknya tetap', async () => {
     const user = await server.openAs('pembina', '/anak')
     const row = async () => (await screen.findByRole('link', { name: /Dominic Suryanto/ })).textContent
     const before = await row()
-    await (isArcadia ? choose(user, 'Pilih periode', '2025-26') : choose(user, 'Pilih tahun', '2025'))
+    await (isArcadia ? choose(user, 'Pilih Periode', '2025-26') : choose(user, 'Pilih Tahun', '2025'))
     await waitFor(async () => expect(await row()).not.toBe(before))
-    expect(await row()).toMatch(isArcadia ? /20poin$/ : /2kali hadir$/)
+    expect(await row()).toMatch(isArcadia ? /20 poin$/ : /2 kali hadir$/)
     expect(screen.getByText('20 anak')).toBeInTheDocument()
   })
   it('profil dibuka dari atas, dan tombol kembali mengembalikan posisi daftar', async () => {
@@ -56,7 +65,7 @@ describe('Daftar Anak', () => {
     const sheet = within(screen.getByRole('dialog'))
     const both = ['Jumlah Hadir', 'Persen Hadir', 'Pernah Hadir', 'Terakhir Hadir']
     expect(sheet.getAllByRole('heading', { level: 3 }).map((title) => title.textContent)).toEqual([
-      'Umur', 'Umur Tertentu', 'Bulan Lahir',
+      'Umur', 'Umur Tertentu', 'Bulan Lahir', 'Status',
       ...(isArcadia ? ['Grup', 'Poin', 'GEMAR', ...both] : [...both, 'Kartu', 'Kelengkapan Data']),
       'Kolom yang Belum Diisi', 'Tanggal Terdaftar',
     ])
@@ -68,7 +77,7 @@ describe('Daftar Anak', () => {
     const user = await server.openAs('pembina', isArcadia ? '/anak?bulan=6&grup=Love' : '/anak?kartu=belum-diambil&data=cukup')
     expect(await screen.findByText('Tidak ada anak yang cocok')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Filter, 2 filter dipakai' })).toBeEnabled()
-    await user.click(screen.getAllByRole('button', { name: 'Hapus semua filter' })[0]!)
+    await user.click(screen.getAllByRole('button', { name: 'Hapus Semua Filter' })[0]!)
     expect(await screen.findByText('20 anak')).toBeInTheDocument()
   })
   it('saringan tidak hilang setelah membuka profil', async () => {
@@ -90,14 +99,14 @@ describe('Tambah dan ubah anak', () => {
     await user.click(await button('Simpan'))
     expect(await screen.findAllByText('Nama wajib diisi.')).not.toHaveLength(0)
     expect(await countKids()).toBe(20)
-    await user.type(screen.getByLabelText('Nama lengkap'), 'Yemima Contoh')
+    await user.type(screen.getByLabelText('Nama Lengkap'), 'Yemima Contoh')
     await user.click(screen.getByRole('button', { name: 'Simpan' }))
     expect(await heading('Yemima Contoh')).toBeInTheDocument()
     expect(await countKids("name = 'Yemima Contoh' and id ~ '^[A-Z]{4}-[0-9]{4}$'")).toBe(1)
   })
   it('AN-8 nama mirip diperingatkan dan tetap bisa disimpan', async () => {
     const user = await server.openAs('pembina', '/anak/baru')
-    await user.type(await screen.findByLabelText('Nama lengkap'), 'Abigail Wiriawan')
+    await user.type(await screen.findByLabelText('Nama Lengkap'), 'Abigail Wiriawan')
     expect(await screen.findByText('Sudah ada anak dengan nama mirip:')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Abigail Wiryawan, 8 tahun' })).toHaveAttribute('href', '/anak/KZTR-4821')
     await user.click(screen.getByRole('button', { name: 'Simpan' }))
@@ -105,7 +114,7 @@ describe('Tambah dan ubah anak', () => {
   })
   it('AN-5 dan AN-6 tanggal lahir setelah hari ini ditolak, nomor HP hanya angka', async () => {
     const user = await server.openAs('pembina', '/anak/baru')
-    await user.type(await screen.findByLabelText('Nama lengkap'), 'Yemima Contoh')
+    await user.type(await screen.findByLabelText('Nama Lengkap'), 'Yemima Contoh')
     await user.type(screen.getByLabelText('Tanggal'), '28')
     await choose(user, 'Bulan', 'Desember')
     await user.type(screen.getByLabelText('Tahun'), '2026')
@@ -117,7 +126,7 @@ describe('Tambah dan ubah anak', () => {
   })
   it('hanya kolom yang diubah yang dikirim', async () => {
     const user = await server.openAs('pembina', '/anak/KZTR-4821/ubah')
-    const school = await screen.findByLabelText('Sekolah')
+    const school = await screen.findByLabelText('Nama Sekolah')
     await server.query("update public.kids set address = 'Alamat baru dari petugas lain' where id = 'KZTR-4821'")
     await user.clear(school)
     await user.type(school, 'SD Baru')
@@ -128,22 +137,22 @@ describe('Tambah dan ubah anak', () => {
   })
   it('gagal menyimpan: isian tidak hilang dan alasannya tampil', async () => {
     const user = await server.openAs('pembina', '/anak/baru')
-    await user.type(await screen.findByLabelText('Nama lengkap'), 'Yemima Contoh')
+    await user.type(await screen.findByLabelText('Nama Lengkap'), 'Yemima Contoh')
     server.online = false
     await user.click(screen.getByRole('button', { name: 'Simpan' }))
     expect(await screen.findByText('Tidak bisa tersambung. Periksa internet, lalu coba lagi.')).toBeInTheDocument()
-    expect(screen.getByLabelText('Nama lengkap')).toHaveValue('Yemima Contoh')
+    expect(screen.getByLabelText('Nama Lengkap')).toHaveValue('Yemima Contoh')
   })
   it('jawaban yang hilang lalu dikirim ulang tidak membuat anak kedua', async () => {
     const user = await server.openAs('pembina', '/anak/baru')
-    await user.type(await screen.findByLabelText('Nama lengkap'), 'Yosua Mandagi')
+    await user.type(await screen.findByLabelText('Nama Lengkap'), 'Yosua Mandagi')
     server.loseAnswer = 'POST /rest/v1/kids'
     await user.click(screen.getByRole('button', { name: 'Simpan' }))
     expect(await screen.findByText('Tidak bisa tersambung. Periksa internet, lalu coba lagi.')).toBeInTheDocument()
     expect(await countKids("name = 'Yosua Mandagi'")).toBe(1)
     server.loseAnswer = null
     // Namanya sempat dirapikan sebelum disimpan lagi.
-    await user.type(screen.getByLabelText('Nama lengkap'), 'a')
+    await user.type(screen.getByLabelText('Nama Lengkap'), 'a')
     await user.click(screen.getByRole('button', { name: 'Simpan' }))
     await heading('Yosua Mandagia')
     expect(await countKids("name like 'Yosua Mandagi%'")).toBe(1)
@@ -180,7 +189,7 @@ describe('Data di HP', () => {
   it('hanya daftar periode atau tahun berjalan yang disimpan, supaya penyimpanan HP tidak penuh', async () => {
     const user = await server.openAs('pembina', '/anak')
     await screen.findByText('Dominic Suryanto')
-    await (isArcadia ? choose(user, 'Pilih periode', '2025-26') : choose(user, 'Pilih tahun', '2025'))
+    await (isArcadia ? choose(user, 'Pilih Periode', '2025-26') : choose(user, 'Pilih Tahun', '2025'))
     await waitFor(() => expect(asked()).toHaveLength(2))
     expect(await kept()).toEqual([isArcadia ? '2026-27' : '2026'])
   })

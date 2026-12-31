@@ -10,8 +10,8 @@ export interface Assigned {
 }
 export interface Candidate {
   person: RosterPerson
-  /** Tugas ini ada di daftar tugas yang bisa ia isi. */
-  fits: boolean
+  /** Satu pasukan dengan ibadah itu. */
+  team: boolean
   /** JD-4: berapa kali melayani bulan ini. */
   times: number
   /** Tugas lainnya di ibadah dan tanggal yang sama. */
@@ -33,9 +33,22 @@ const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.sl
 /** JD-3: jarak antaribadah di MDL dua jam, jadi yang mulainya berselisih kurang dari 90 menit pasti bertabrakan. */
 export const overlaps = (a: string, b: string) => Math.abs(minutes(a) - minutes(b)) < 90
 
-/** JD-6: hari khusus punya daftar ibadah sendiri. */
-export const blocksOn = (roster: Roster, day: RosterDay) =>
+/** JD-13: jam satu ibadah di satu tanggal. Null berarti ditiadakan. */
+export function timeOn(roster: Roster, block: RosterBlock, day: string) {
+  const changed = roster.times.find((item) => item.blockId === block.id && item.day === day)
+  return changed ? changed.time : block.time
+}
+/** JD-6: hari khusus punya daftar ibadah sendiri. Yang ditiadakan tetap ikut, dengan jam di formatnya. */
+export const plannedOn = (roster: Roster, day: RosterDay) =>
   roster.blocks.filter((block) => block.specialDate === (day.special ? day.day : null))
+/** Ibadah yang ada di tanggal itu, dengan jamnya di tanggal itu. */
+export const blocksOn = (roster: Roster, day: RosterDay) =>
+  plannedOn(roster, day)
+    .flatMap((block) => {
+      const time = timeOn(roster, block, day.day)
+      return time === null ? [] : [{ ...block, time }]
+    })
+    .sort((a, b) => a.time.localeCompare(b.time))
 
 export const sectionsOf = (rows: RosterRow[]) => {
   const sections: { name: string; rows: RosterRow[] }[] = []
@@ -64,18 +77,21 @@ export function createBoard(roster: Roster) {
     const cell = `${entry.day} ${entry.rowId}`
     cells.set(cell, [...(cells.get(cell) ?? []), entry])
     if (!entry.helperId) continue
+    const time = timeOn(roster, at.block, entry.day)
+    if (time === null) continue
     const key = `${entry.day} ${entry.helperId}`
-    work.set(key, [...(work.get(key) ?? []), at])
+    work.set(key, [...(work.get(key) ?? []), { block: { ...at.block, time }, row: at.row }])
     served.set(entry.helperId, (served.get(entry.helperId) ?? new Set()).add(`${entry.day} ${at.block.id}`))
   }
 
   function problemsOf(helperId: string, block: RosterBlock, day: string): Problem[] {
     const problems: Problem[] = []
+    const time = timeOn(roster, block, day) ?? block.time
     if (leaves.get(day)?.has(helperId)) problems.push({ type: 'leave' })
     if (people.get(helperId)?.active === false) problems.push({ type: 'inactive' })
     const others = new Map((work.get(`${day} ${helperId}`) ?? []).map((item) => [item.block.id, item.block]))
     for (const other of others.values())
-      if (other.id !== block.id && overlaps(other.time, block.time)) problems.push({ type: 'clash', service: other.name, time: other.time })
+      if (other.id !== block.id && overlaps(other.time, time)) problems.push({ type: 'clash', service: other.name, time: other.time })
     return problems
   }
 
@@ -88,26 +104,25 @@ export function createBoard(roster: Roster) {
 
   return {
     assigned,
+    timeOn: (block: RosterBlock, day: string) => timeOn(roster, block, day),
     /** Tugas yang belum ada namanya. */
-    open: (block: RosterBlock, day: string) => block.rows.filter((row) => !row.removed && !cells.has(`${day} ${row.id}`)).length,
-    /** Yang paling cocok di atas: bisa mengisi tugasnya, tidak bermasalah, satu pasukan, lalu yang paling jarang melayani bulan ini. */
+    open: (block: RosterBlock, day: string) => timeOn(roster, block, day) === null ? 0 : block.rows.filter((row) => !row.removed && !cells.has(`${day} ${row.id}`)).length,
+    /** Pasukan ibadah itu di atas, lalu yang tidak bermasalah, lalu yang paling jarang melayani bulan ini. Semua kakak bisa mengisi tugas apa pun. */
     candidates(block: RosterBlock, row: RosterRow, day: string): Candidate[] {
       const here = new Set(assigned(block, row, day).map((item) => item.helperId))
-      const team = (person: RosterPerson) => (block.team !== null && person.teams.includes(block.team) ? 0 : 1)
       return roster.people
         .filter((person) => person.active || here.has(person.id))
         .map((person) => ({
           person,
-          fits: row.duty !== null && person.duties.includes(row.duty),
+          team: block.team !== null && person.teams.includes(block.team),
           times: served.get(person.id)?.size ?? 0,
           here: (work.get(`${day} ${person.id}`) ?? []).filter((item) => item.block.id === block.id && item.row.id !== row.id).map((item) => item.row.name),
           problems: problemsOf(person.id, block, day),
         }))
         .sort(
           (a, b) =>
-            Number(b.fits) - Number(a.fits) ||
+            Number(b.team) - Number(a.team) ||
             Number(a.problems.length > 0) - Number(b.problems.length > 0) ||
-            team(a.person) - team(b.person) ||
             a.times - b.times ||
             a.person.name.localeCompare(b.person.name, 'id'),
         )

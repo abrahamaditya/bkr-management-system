@@ -1,8 +1,9 @@
-// Mengubah data aplikasi lama menjadi isi tabel baru. Aturannya PD-1 sampai PD-8 di docs/ATURAN-BISNIS.md.
+// Mengubah data aplikasi lama menjadi isi tabel baru. Aturannya PD-1 sampai PD-12 di docs/ATURAN-BISNIS.md.
 // Yang diubah, dibuang, atau meragukan selalu masuk findings supaya bisa diperiksa orang.
 import { similarKids } from '../../src/domain/kid.ts'
 import { SERVICE_PRESETS } from '../../src/domain/service.ts'
-import type { OldAttendance, OldData, OldPoints } from './read.ts'
+import { parentsOf } from './parents.ts'
+import type { OldAttendance, OldData, OldPoints, OldReason } from './read.ts'
 
 export type Value = string | number | null
 export interface Finding {
@@ -18,7 +19,9 @@ export interface NewKid {
   birth_date: string | null
   address: string | null
   mobile: string | null
-  parent_name: string | null
+  father_name: string | null
+  mother_name: string | null
+  guardian_name: string | null
   school: string | null
   group_name: string | null
   card_printed: boolean
@@ -31,6 +34,7 @@ export interface NewService {
   service_date: string
   start_time: string
   period: string | null
+  attendance_incomplete: boolean
 }
 export interface NewAttendance {
   legacy_id: string
@@ -48,11 +52,22 @@ export interface NewPoints {
   aktivitas: number
   gemar: string | null
 }
+export interface NewPrint {
+  number: number
+  kid_id: string
+  reason: OldReason | null
+  /** Bukan kartu pertamanya. */
+  again: boolean
+  /** ID di kartunya kalau dari data dobel. Kartunya tidak berlaku lagi, jadi hanya masuk riwayat anaknya. */
+  old_kid_id: string | null
+}
 export interface NewData {
   kids: NewKid[]
   services: NewService[]
   attendance: NewAttendance[]
   points: NewPoints[]
+  batches: { number: number; printed_at: string }[]
+  prints: NewPrint[]
   findings: Finding[]
 }
 
@@ -122,6 +137,7 @@ export function convert(old: OldData): NewData {
       service_date: service.date,
       start_time: service.time.slice(0, 5),
       period: arcadia ? (service.period ?? null) : null,
+      attendance_incomplete: false,
     }))
     .sort((a, b) => a.service_date.localeCompare(b.service_date) || a.start_time.localeCompare(b.start_time) || a.legacy_id.localeCompare(b.legacy_id))
   const corrected = branch === 'mdl' ? services.filter((service) => service.start_time === '17:00' && WRONG_TIMES.has(`${service.service_date} ${service.name}`)) : []
@@ -135,6 +151,14 @@ export function convert(old: OldData): NewData {
     taken.set(key, service.legacy_id)
   }
   const serviceOf = new Map(services.map((service) => [service.legacy_id, service]))
+  // PD-13: hanya kalau kegiatannya masih sama dengan yang diputuskan orang.
+  const unmarked: Value[][] = []
+  for (const [legacy_id, known] of Object.entries(old.incomplete ?? {})) {
+    const service = serviceOf.get(legacy_id)
+    if (service && `${service.service_date} ${service.start_time} ${service.name}` === known) service.attendance_incomplete = true
+    else unmarked.push([legacy_id, known])
+  }
+  report('Tanda kehadiran dilewati', 'Ada di kehadiran-tidak-lengkap.json, tetapi kegiatannya sudah berbeda. Tidak ditandai (PD-13).', ['ID kegiatan', 'Yang diperiksa'], unmarked)
 
   // ---------- Absen ----------
   // PD-1 dan PD-2: gabungan catatan di data anak dan di kegiatan. Kalau dobel, yang paling awal dipakai.
@@ -175,6 +199,22 @@ export function convert(old: OldData): NewData {
   report('Absen tanpa pasangan', 'Anak atau kegiatannya sudah dihapus. Tidak dipindahkan.', ['ID kegiatan', 'ID anak', 'Waktu', 'Sebab'], orphans)
   report('Absen hanya di global', 'Hanya ada di koleksi global-attendance. Tidak dipindahkan, perlu dicek.', ['ID kegiatan', 'ID anak'],
     old.others.filter((item) => !merged.has(pairOf(item.serviceId, item.kidId))).map((item) => [item.serviceId, item.kidId]))
+
+  // Anak hasil gabungan bisa saja kemudian dihapus (PD-12).
+  const dropped = old.dropped ?? []
+  const gone = new Map(dropped.map((item) => [item.id, item.name]))
+  report('Data dobel digabung', 'Sudah diputuskan di gabung-anak.json. Absennya pindah ke ID yang dipertahankan (PD-9).',
+    ['ID anak', 'Nama', 'ID digabung', 'Nama digabung', 'Absen dipindahkan', 'Absen di kegiatan yang sama'],
+    (old.merged ?? []).map((item) => [item.keep, clean(old.kids[item.keep]?.name ?? gone.get(item.keep)), item.remove, clean(item.name), item.moved, item.duplicate]))
+  const tidied = old.tidied ?? []
+  report('Penulisan dirapikan', 'Sudah diperiksa di rapikan-anak.json. Maknanya tetap (PD-10).', ['ID anak', 'Isian', 'Sebelum', 'Sesudah'],
+    tidied.filter((item) => item.done).map((item) => [item.id, item.label, item.from, item.to]))
+  report('Perapian dilewati', 'Isian di ekspor sudah berbeda dari yang diperiksa, jadi dibiarkan apa adanya (PD-10).', ['ID anak', 'Isian', 'Isi sekarang', 'Usulan'],
+    tidied.filter((item) => !item.done).map((item) => [item.id, item.label, item.from, item.to]))
+  report('Anak dihapus', 'Sudah diputuskan di hapus-anak.json. Belum pernah hadir dan kartunya belum dicetak (PD-12).', ['ID anak', 'Nama'],
+    dropped.filter((item) => !item.kept).map((item) => [item.id, item.name]))
+  report('Penghapusan dilewati', 'Ada di hapus-anak.json, tetapi keadaannya sudah berbeda dari yang diperiksa. Anaknya tetap dipindahkan (PD-12).', ['ID anak', 'Nama', 'Sebab'],
+    dropped.filter((item) => item.kept).map((item) => [item.id, item.name, item.kept]))
 
   const visits = new Map<string, NewAttendance[]>()
   for (const item of all) visits.set(item.kid_id, [...(visits.get(item.kid_id) ?? []), item])
@@ -217,7 +257,7 @@ export function convert(old: OldData): NewData {
         birth_date: valid ? birth : null,
         address: clean(kid.address) || null,
         mobile: kept,
-        parent_name: clean(kid.parents) || null,
+        ...parentsOf(kid),
         school: clean(kid.school) || null,
         group_name: known ? group : null,
         card_printed: printed,
@@ -227,12 +267,16 @@ export function convert(old: OldData): NewData {
     })
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
 
+  report('Orang tua dipisah', 'Papi dan mami menurut orang-tua.json (PD-11).', ['ID anak', 'Nama', 'Tertulis', 'Papi', 'Mami', 'Lainnya'],
+    kids.filter((kid) => kid.father_name || kid.mother_name).map((kid) => [kid.id, kid.name, clean(old.kids[kid.id]!.parents), kid.father_name, kid.mother_name, kid.guardian_name]))
+  report('Orang tua di Lainnya', 'Wali, atau belum diketahui papi atau mami. Dibetulkan dari form anak (PD-11).', ['ID anak', 'Nama', 'Lainnya'],
+    kids.filter((kid) => kid.guardian_name).map((kid) => [kid.id, kid.name, kid.guardian_name]))
   report('Mungkin dobel', 'Namanya sama, atau mirip dengan tanggal lahir atau nomor HP yang sama. Tidak digabung otomatis. Kalau memang anak yang sama, gabungkan dari profil anak di aplikasi baru (PD-7).',
     ['ID 1', 'Nama 1', 'Tanggal lahir 1', 'Nomor HP 1', 'Absen 1', 'ID 2', 'Nama 2', 'Tanggal lahir 2', 'Nomor HP 2', 'Absen 2'],
     likelyTwins(kids).map((pair) => pair.flatMap((kid) => [kid.id, kid.name, kid.birth_date, kid.mobile, visits.get(kid.id)?.length ?? 0])))
   report('Tanggal lahir kosong', 'Umurnya belum bisa dihitung. Kelas lama ditulis untuk membantu mengira umurnya, lalu tidak dipindahkan (PD-5).',
     ['ID anak', 'Nama', 'Kelas lama', 'Orang tua', 'Nomor HP', 'Jumlah absen'],
-    kids.filter((kid) => !kid.birth_date).map((kid) => [kid.id, kid.name, clean(old.kids[kid.id]!.grade) || null, kid.parent_name, kid.mobile, visits.get(kid.id)?.length ?? 0]))
+    kids.filter((kid) => !kid.birth_date).map((kid) => [kid.id, kid.name, clean(old.kids[kid.id]!.grade) || null, clean(old.kids[kid.id]!.parents) || null, kid.mobile, visits.get(kid.id)?.length ?? 0]))
   report('Tanggal lahir perlu dicek', `Umurnya ${OLD_AGE} tahun ke atas atau tanggalnya tidak masuk akal.`, ['ID anak', 'Nama', 'Tertulis', 'Umur', 'Penanganan'], births)
   report('Nomor HP perlu dicek', 'Dua nomor dalam satu kolom, atau kurang dari 9 atau lebih dari 13 angka (PD-4).', ['ID anak', 'Nama', 'Tertulis', 'Dipindahkan', 'Penanganan'], phones)
   report('Tanggal daftar kosong', 'Diisi tanggal pertama kali hadir (PD-6).', ['ID anak', 'Nama', 'Diisi'], joined)
@@ -250,6 +294,9 @@ export function convert(old: OldData): NewData {
       const doubts = [count === 0 && 'Tidak ada yang hadir', usual && usual !== service.start_time && `Biasanya jam ${usual.replace(':', '.')}`].filter(Boolean).join('. ')
       return doubts ? [[service.service_date, service.name, service.start_time, count, doubts]] : []
     }))
+
+  report('Pembina belum lengkap', `Belum ada tanggal lahir${arcadia ? '' : ' atau pasukannya'} di pembina.json. Dilengkapi dari Daftar Pembina (PD-14).`, ['Nama', 'Tanggal lahir', 'Pasukan'],
+    (old.helpers ?? []).filter((helper) => !helper.birthDate || (!arcadia && !helper.teams?.length)).map((helper) => [clean(helper.name), helper.birthDate ?? null, helper.teams?.join(', ') || null]))
 
   // ---------- Poin ----------
   const points: NewPoints[] = []
@@ -279,8 +326,31 @@ export function convert(old: OldData): NewData {
     ['ID anak', 'Nama', 'Periode', 'Kategori', 'Selisih dari absen', 'Poin'],
     beyondAttendance)
 
+  // ---------- Batch kartu ----------
+  const batches = (old.batches ?? []).map(({ number, printedOn }) => ({ number, printed_at: `${printedOn} 12:00:00+07` }))
+  const prints: NewPrint[] = []
+  if (old.batches) {
+    if (arcadia) throw new Error('Kartu hanya ada di MDL')
+    const printed = new Set<string>()
+    for (const [i, batch] of old.batches.entries()) {
+      if (batch.number !== i + 1) throw new Error(`Batch ${batch.number}: nomornya harus berurutan mulai dari 1`)
+      if (!isDate(batch.printedOn) || batch.printedOn > exportedOn || batch.printedOn < (old.batches[i - 1]?.printedOn ?? '')) throw new Error(`Batch ${batch.number}: tanggal cetaknya salah`)
+      const inside = new Set<string>()
+      for (const { id: kid_id, reason, was } of batch.kids) {
+        const id = was ?? kid_id
+        if (!old.kids[kid_id]) throw new Error(`Batch ${batch.number}: anak ${id} tidak ada di data`)
+        if (inside.has(id)) throw new Error(`Batch ${batch.number}: anak ${id} tertulis dua kali`)
+        inside.add(id)
+        prints.push({ number: batch.number, kid_id, reason: reason ?? null, again: printed.has(id), old_kid_id: was ?? null })
+      }
+      for (const id of inside) printed.add(id)
+    }
+    report('Batch dan status kartu', 'Status kartunya tidak cocok dengan daftar batch. Statusnya dipindahkan apa adanya.', ['ID anak', 'Nama', 'Yang perlu dicek'],
+      kids.flatMap((kid) => (kid.card_printed === printed.has(kid.id) ? [] : [[kid.id, kid.name, kid.card_printed ? 'Sudah dicetak, tetapi tidak ada di batch mana pun' : 'Ada di batch, tetapi belum tercatat dicetak']])))
+  }
+
   return {
-    kids, services, points, findings,
+    kids, services, points, batches, prints, findings,
     attendance: all.map(({ legacy_id, kid_id, method, attended_at }) => ({ legacy_id, kid_id, method, attended_at })),
   }
 }

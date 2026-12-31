@@ -11,27 +11,34 @@ const field = (name: string) => screen.findByRole<HTMLInputElement>('textbox', {
 describe('AN-17 isian nama otomatis Capital Case', () => {
   it('huruf depannya besar selagi diketik, dan sisanya rapi begitu pindah isian', async () => {
     const user = await server.openAs('pembina', '/anak/baru')
-    const name = await field('Nama lengkap')
+    const name = await field('Nama Lengkap')
     await user.type(name, 'yemima contoh')
     expect(name).toHaveValue('Yemima Contoh')
-    await user.type(await field('Orang tua'), 'IBU CONTOH')
-    await user.type(await field('Sekolah'), 'sd bpk contoh')
+    await user.type(await field('Papi'), 'BAPAK CONTOH')
+    await user.type(await field('Nama Sekolah'), 'sd bpk contoh')
     await user.click(screen.getByRole('button', { name: 'Simpan' }))
     await heading('Yemima Contoh')
-    expect(await server.query("select name, parent_name, school from public.kids where name ilike 'yemima contoh'")).toEqual([
-      { name: 'Yemima Contoh', parent_name: 'Ibu Contoh', school: 'SD BPK Contoh' },
+    expect(await server.query("select name, father_name, school from public.kids where name ilike 'yemima contoh'")).toEqual([
+      { name: 'Yemima Contoh', father_name: 'Bapak Contoh', school: 'SD BPK Contoh' },
     ])
   })
 
-  it('Enter tanpa pindah isian tetap menyimpan nama yang sudah rapi', async () => {
+  it('Enter merapikan nama dan pindah ke isian berikutnya, tidak langsung menyimpan', async () => {
     const user = await server.openAs('pembina', '/anak/baru')
-    await user.type(await field('Nama lengkap'), 'YOSUA MANDAGI{Enter}')
-    await heading('Yosua Mandagi')
+    const name = await field('Nama Lengkap')
+    await user.type(name, 'YOSUA MANDAGI{Enter}')
+    expect(name).toHaveValue('Yosua Mandagi')
+    expect(await field('Tanggal')).toHaveFocus()
+    await user.type(await field('Alamat'), 'Jalan Contoh 1')
+    await user.click(await field('Nomor HP'))
+    await user.keyboard('0812{Enter}')
+    expect(await field('Alamat')).toHaveFocus()
+    expect(await server.query("select 1 from public.kids where name = 'Yosua Mandagi'")).toEqual([])
   })
 
   it('tulisan yang dikembalikan kakak tidak diubah lagi', async () => {
     const user = await server.openAs('pembina', '/anak/baru')
-    const name = await field('Nama lengkap')
+    const name = await field('Nama Lengkap')
     fireEvent.change(name, { target: { value: 'Yemima de Contoh' } })
     await user.click(name)
     await user.tab()
@@ -45,10 +52,10 @@ describe('AN-17 isian nama otomatis Capital Case', () => {
   it('nama kegiatan ikut rapi, jadi Menara Doa tetap dikenali', async () => {
     const user = await server.openAs('pembina', '/kegiatan/baru')
     await user.click(await screen.findByRole('button', { name: 'Lainnya' }))
-    await user.type(await field('Tulis nama kegiatan'), 'menara doa untuk anak')
-    await pickTime(user, 'Jam mulai', '16:00')
+    await user.type(await field('Tulis Nama Kegiatan'), 'menara doa untuk anak')
+    await pickTime(user, 'Jam Mulai', '16:00')
     await user.click(screen.getByRole('button', { name: 'Simpan' }))
-    expect(await screen.findByRole('link', { name: /^Menara Doa untuk Anak16\.00/ })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: /^16\.00Menara Doa untuk Anak/ })).toBeInTheDocument()
   })
 
   it('nama lengkap dan nama panggilan di akun baru', async () => {
@@ -67,9 +74,9 @@ describe('AN-17 isian nama otomatis Capital Case', () => {
     await server.query("update public.kids set name = 'YEMIMA contoh' where id = (select min(id) from public.kids)")
     const [kid] = await server.query<{ id: string }>('select min(id) as id from public.kids')
     const user = await server.openAs('pembina', `/anak/${kid!.id}/ubah`)
-    await user.click(await field('Nama lengkap'))
-    await user.clear(await field('Sekolah'))
-    await user.type(await field('Sekolah'), 'sd baru')
+    await user.click(await field('Nama Lengkap'))
+    await user.clear(await field('Nama Sekolah'))
+    await user.type(await field('Nama Sekolah'), 'sd baru')
     await user.click(screen.getByRole('button', { name: 'Simpan' }))
     await waitFor(async () =>
       expect(await server.query('select name, school from public.kids where id = $1', [kid!.id])).toEqual([{ name: 'YEMIMA contoh', school: 'SD Baru' }]),
@@ -78,7 +85,7 @@ describe('AN-17 isian nama otomatis Capital Case', () => {
 
   it('kata yang sedang disusun keyboard HP tidak diganggu', async () => {
     await server.openAs('pembina', '/anak/baru')
-    const name = await field('Nama lengkap')
+    const name = await field('Nama Lengkap')
     fireEvent.input(name, { target: { value: 'y' }, isComposing: true })
     expect(name).toHaveValue('y')
     fireEvent.blur(name)

@@ -1,4 +1,4 @@
-import { toInstant } from './time'
+import { jakartaDate, toInstant } from './time'
 
 const MINUTE = 60_000
 export const OPENS_BEFORE_MIN = 30
@@ -19,6 +19,10 @@ export function attendanceWindow(service: ServiceTime) {
     closesAt: new Date(start + CLOSES_AFTER_MIN * MINUTE),
   }
 }
+
+/** AB-15: dicatat setelah absennya ditutup atau di hari lain, jadi jamnya tidak sama dengan jam anaknya datang. */
+export const recordedLate = (service: ServiceTime, at: Date) =>
+  jakartaDate(at) !== service.date || at.getTime() >= attendanceWindow(service).closesAt.getTime()
 
 /** HI-2: batas status sama dengan waktu absen. */
 export function serviceStatus(service: ServiceTime, now: Date): ServiceStatus {

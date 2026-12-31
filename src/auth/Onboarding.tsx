@@ -1,15 +1,17 @@
 import { ArrowLeft, LockKeyhole, Pencil } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
-import { Asker, HoppingKids, KidTrio, type Hair } from '../components/Art'
+import { Asker, Greeters, KidTrio } from '../components/Art'
+import type { PuppetName } from '../components/Puppet'
 import { FIELD, NameInput } from '../components/form'
 import { PartsInput, toParts, type DateParts } from '../components/picker'
-import { Button, Chip } from '../components/ui'
+import { Button, Chip, ROUND } from '../components/ui'
 import { branch } from '../config/current'
 import { cleanNickname, FIRST_BIRTH_YEAR, nicknameChoices, toBirthDate, type Profile } from '../domain/account'
 import { ageOn } from '../domain/age'
 import { formatMediumDate, jakartaDate } from '../domain/time'
-import { errorText, text, type ErrorCode } from '../text/id'
+import { errorText } from '../lib/connection'
+import { text, type ErrorCode } from '../text/id'
 import { Backdrop } from './Backdrop'
 import { useSession } from './session'
 
@@ -17,7 +19,7 @@ const copy = text.onboarding
 const FIELDS = ['fullName', 'nickname', 'birthDate', 'address'] as const
 type FieldName = (typeof FIELDS)[number]
 const REVIEW = FIELDS.length + 1
-const HAIR: Hair[] = ['curl', 'pigtail', 'spike']
+const ASKERS: PuppetName[] = ['curls', 'braids', 'glasses']
 
 interface Draft extends Omit<Profile, 'birthDate'>, DateParts {}
 const toDraft = ({ birthDate, ...rest }: Profile): Draft => ({ ...rest, ...toParts(birthDate) })
@@ -48,6 +50,7 @@ export function Onboarding({ initial, email, fromGoogle = false }: { initial: Pr
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ErrorCode | null>(null)
 
+  const titleId = useId()
   const firstOpen = FIELDS.findIndex((field) => mistake(draft, field) !== null) + 1 || REVIEW
   const asked = Number(params.get('langkah'))
   const step = Number.isInteger(asked) && asked > 0 ? Math.min(asked, firstOpen) : 0
@@ -92,13 +95,12 @@ export function Onboarding({ initial, email, fromGoogle = false }: { initial: Pr
 
   if (step === 0)
     return (
-      <Backdrop>
-        <div className="my-auto flex flex-col items-center py-8 text-center">
-          <HoppingKids className="w-72 max-w-full" />
-          <h1 className="mt-4 text-4xl leading-tight">{copy.title(branch.name)}</h1>
-          <p className="mt-2 max-w-sm text-xl">{copy.body}</p>
+      <Backdrop top={<Greeters className="mx-auto w-88 max-w-full" />}>
+        <div className="flex flex-col items-center text-center">
+          <h1 className="text-4xl leading-tight font-extrabold">{copy.title(branch.name)}</h1>
+          <p className="mt-2 max-w-sm text-xl text-balance">{copy.body}</p>
           <Button onClick={() => go(1)} className="mt-7 min-h-14 w-full max-w-sm text-xl">{copy.start}</Button>
-          <p className="mt-6 max-w-full rounded-3xl bg-surface/90 px-5 py-2 break-words">
+          <p className="mt-6 max-w-full break-words text-muted">
             {email && copy.signedInAs(email)}
             <button type="button" onClick={() => void signOut()} className="ml-1 min-h-11 px-2 font-bold text-primary">{copy.changeAccount}</button>
           </p>
@@ -107,11 +109,11 @@ export function Onboarding({ initial, email, fromGoogle = false }: { initial: Pr
     )
 
   const field = FIELDS[step - 1]
-  return (
-    <Backdrop clear>
+  const top = (
+    <>
       <header className="flex items-center gap-3">
-        <button type="button" aria-label={text.back} onClick={back} className="-ml-2 inline-flex size-12 shrink-0 items-center justify-center rounded-full hover:bg-surface/40">
-          <ArrowLeft size={28} strokeWidth={3} aria-hidden="true" />
+        <button type="button" aria-label={text.back} onClick={back} className={ROUND}>
+          <ArrowLeft size={24} strokeWidth={3} aria-hidden="true" />
         </button>
         <div
           role="progressbar"
@@ -120,17 +122,24 @@ export function Onboarding({ initial, email, fromGoogle = false }: { initial: Pr
           aria-valuemax={REVIEW}
           aria-valuenow={step}
           aria-valuetext={copy.step(step, REVIEW)}
-          className="h-5 flex-1 overflow-hidden rounded-full bg-surface/70"
+          className="h-5 flex-1 overflow-hidden rounded-full bg-track"
         >
-          <div className="h-full rounded-full bg-success transition-[width] duration-300" style={{ width: `${(step / REVIEW) * 100}%` }} />
+          <div className="h-full rounded-full bg-primary-face transition-[width] duration-300" style={{ width: `${(step / REVIEW) * 100}%` }} />
         </div>
       </header>
       <div key={step} className={`mt-5 ${backward ? 'animate-backward' : 'animate-forward'}`}>
+        <Bubble id={titleId} puppet={field ? ASKERS[(step - 1) % ASKERS.length]! : 'braids'}>{field ? copy[field].question : copy.review}</Bubble>
+      </div>
+    </>
+  )
+  return (
+    <Backdrop top={top} tall>
+      <div key={step} className={backward ? 'animate-backward' : 'animate-forward'}>
         {field ? (
           <Question
             key={field}
             field={field}
-            hair={HAIR[(step - 1) % HAIR.length]!}
+            titleId={titleId}
             draft={draft}
             set={set}
             hint={field === 'fullName' && fromGoogle && draft.fullName === initial.fullName ? copy.fullName.fromGoogle : null}
@@ -141,17 +150,17 @@ export function Onboarding({ initial, email, fromGoogle = false }: { initial: Pr
             }}
           />
         ) : (
-          <Review draft={draft} busy={busy} failure={failure} onEdit={go} onSend={() => void send()} />
+          <Review titleId={titleId} draft={draft} busy={busy} failure={failure} onEdit={go} onSend={() => void send()} />
         )}
       </div>
     </Backdrop>
   )
 }
 
-const Bubble = ({ id, hair, children }: { id: string; hair: Hair; children: ReactNode }) => (
+const Bubble = ({ id, puppet, children }: { id: string; puppet: PuppetName; children: ReactNode }) => (
   <div className="flex items-end gap-4">
-    <Asker hair={hair} className="w-24 shrink-0" />
-    <div className="relative mb-6 flex-1 rounded-3xl bg-surface px-5 py-4 shadow-[0_4px_0_rgb(38_36_77/0.12)] before:absolute before:bottom-6 before:-left-2 before:size-5 before:rotate-45 before:rounded-sm before:bg-surface">
+    <Asker puppet={puppet} className="w-26 shrink-0" />
+    <div className="paper relative mb-8 flex-1 rounded-[1.75rem] bg-surface px-5 py-4 before:absolute before:bottom-6 before:-left-2 before:size-5 before:rotate-45 before:rounded-bl-sm before:bg-surface">
       <h1 id={id} className="relative text-2xl leading-tight">{children}</h1>
     </div>
   </div>
@@ -161,7 +170,7 @@ const BIG = `${FIELD} min-h-15! text-xl!`
 
 function Question({
   field,
-  hair,
+  titleId: id,
   draft,
   set,
   hint,
@@ -169,14 +178,13 @@ function Question({
   onSubmit,
 }: {
   field: FieldName
-  hair: Hair
+  titleId: string
   draft: Draft
   set: (change: Partial<Draft>) => void
   hint: string | null
   error: string | null
   onSubmit: () => void
 }) {
-  const id = useId()
   const form = useRef<HTMLFormElement>(null)
   useEffect(() => {
     form.current?.querySelector<HTMLElement>('input, textarea')?.focus({ preventScroll: true })
@@ -193,13 +201,12 @@ function Question({
   const info = error ?? hint ?? (field === 'birthDate' && age ? copy.birthDate.age(age.years) : null)
   return (
     <form ref={form} noValidate onSubmit={submit}>
-      <Bubble id={id} hair={hair}>{copy[field].question}</Bubble>
-
       {field === 'fullName' && (
         <NameInput
           {...described}
           className={BIG}
           value={draft.fullName}
+          placeholder={text.examples.helper}
           maxLength={100}
           autoComplete="name"
           enterKeyHint="next"
@@ -208,12 +215,13 @@ function Question({
       )}
       {field === 'nickname' && (
         <>
-          <div className={`flex items-center rounded-2xl border-2 bg-surface focus-within:border-primary ${error ? 'border-danger' : 'border-line'}`}>
+          <div className={`flex items-center rounded-[1.25rem] border-2 bg-field focus-within:border-primary ${error ? 'border-danger' : 'border-outline'}`}>
             <span className="pl-4 text-xl font-bold text-muted" aria-hidden="true">Kak</span>
             <NameInput
               {...described}
               className="min-h-14 min-w-0 flex-1 rounded-2xl bg-transparent pr-4 pl-2 text-xl font-semibold outline-none"
               value={draft.nickname}
+              placeholder={text.examples.nickname}
               maxLength={30}
               autoComplete="nickname"
               enterKeyHint="next"
@@ -240,7 +248,7 @@ function Question({
             className={`${BIG} py-3 leading-snug`}
             value={draft.address}
             maxLength={300}
-            placeholder={copy.address.example}
+            placeholder={text.examples.address}
             autoComplete="street-address"
             onChange={(event) => set({ address: event.target.value })}
           />
@@ -251,13 +259,13 @@ function Question({
         </>
       )}
 
-      <p id={`${id}-info`} role={error ? 'alert' : undefined} className={`mt-3 rounded-2xl px-4 py-2.5 font-bold empty:hidden ${error ? 'bg-danger-soft text-danger-edge' : 'bg-surface/90'}`}>
+      <p id={`${id}-info`} role={error ? 'alert' : undefined} className={`mt-3 rounded-2xl px-4 py-2.5 font-bold empty:hidden ${error ? 'bg-danger-soft text-danger-edge' : 'bg-tile'}`}>
         {info}
       </p>
       <Button type="submit" className="mt-5 min-h-14 w-full text-xl">{copy.next}</Button>
       {field === 'nickname' && (
         <div className="mt-8 flex flex-col items-center">
-          <p key={nickname} aria-live="polite" className="relative max-w-full animate-pop rounded-3xl bg-surface px-5 py-2.5 text-center font-display text-xl font-bold break-words">
+          <p key={nickname} aria-live="polite" className="relative max-w-full animate-pop rounded-full bg-tile px-6 py-2.5 text-center font-display text-xl font-bold break-words">
             {copy.nickname.hello(nickname)}
           </p>
           <KidTrio className="w-52" />
@@ -267,8 +275,7 @@ function Question({
   )
 }
 
-function Review({ draft, busy, failure, onEdit, onSend }: { draft: Draft; busy: boolean; failure: ErrorCode | null; onEdit: (step: number) => void; onSend: () => void }) {
-  const id = useId()
+function Review({ titleId: id, draft, busy, failure, onEdit, onSend }: { titleId: string; draft: Draft; busy: boolean; failure: ErrorCode | null; onEdit: (step: number) => void; onSend: () => void }) {
   const values: Record<FieldName, string> = {
     fullName: draft.fullName.trim(),
     nickname: text.account.kak(cleanNickname(draft.nickname)),
@@ -277,13 +284,12 @@ function Review({ draft, busy, failure, onEdit, onSend }: { draft: Draft; busy: 
   }
   return (
     <section aria-labelledby={id}>
-      <Bubble id={id} hair="pigtail">{copy.review}</Bubble>
-      <dl className="card divide-y-2 divide-line">
+      <dl className="card divide-y divide-line">
         {FIELDS.map((field, i) => (
           <div key={field} className="flex items-center gap-3 py-2.5 pr-2 pl-5">
             <div className="min-w-0 flex-1">
-              <dt className="font-semibold text-muted">{copy[field].label}</dt>
-              <dd className="text-lg leading-snug font-extrabold break-words">{values[field]}</dd>
+              <dt className="text-muted">{copy[field].label}</dt>
+              <dd className="text-lg leading-snug font-bold break-words">{values[field]}</dd>
             </div>
             <dd>
               <button type="button" disabled={busy} aria-label={copy.editField(copy[field].label)} onClick={() => onEdit(i + 1)} className="inline-flex size-12 items-center justify-center rounded-full text-primary hover:bg-canvas">
@@ -294,7 +300,7 @@ function Review({ draft, busy, failure, onEdit, onSend }: { draft: Draft; busy: 
         ))}
       </dl>
       <div role="alert">
-        {failure && <p className="mt-4 rounded-2xl bg-danger-soft px-4 py-3 font-bold text-danger-edge">{errorText(failure)}</p>}
+        {failure && <p className="mt-4 rounded-3xl bg-danger-soft px-4 py-3 font-bold text-danger-edge">{errorText(failure)}</p>}
       </div>
       <Button disabled={busy} onClick={onSend} className="mt-5 min-h-14 w-full text-xl">{busy ? copy.sending : copy.send}</Button>
     </section>

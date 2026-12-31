@@ -2,6 +2,7 @@ import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
 import type { Role } from '../domain/account'
 import type { Completeness } from '../domain/kid'
 import type { CountedCategory, Gemar, PointRow } from '../domain/points'
+import { isDown } from '../lib/connection'
 import { isErrorCode, type ErrorCode } from '../text/id'
 
 export interface KidSummary {
@@ -9,6 +10,8 @@ export interface KidSummary {
   name: string
   birthDate: string | null
   groupName: string | null
+  /** AN-18: hanya sekali datang. */
+  oneTime: boolean
   cardPrinted: boolean
   cardDelivered: boolean
   completeness: Completeness
@@ -30,10 +33,14 @@ export interface KidInput {
   name: string
   birthDate: string | null
   groupName: string | null
-  parentName: string | null
+  fatherName: string | null
+  motherName: string | null
+  /** Wali, atau orang tua yang belum diketahui papi atau mami. */
+  guardianName: string | null
   mobile: string | null
   school: string | null
   address: string | null
+  oneTime: boolean
 }
 export interface KidRecord extends KidInput {
   id: string
@@ -45,18 +52,24 @@ export interface KidDetail {
   kid: KidRecord
   points: PointRow | null
   attended: number
-  days: { date: string; attended: { serviceId: string; name: string; time: string; method: Method }[] }[]
+  days: { date: string; attended: { serviceId: string; name: string; time: string; attendedAt: string; method: Method }[] }[]
 }
 export interface ServiceInput {
+  /** KG-11: absennya tidak semua tercatat. Hanya untuk kegiatan yang sudah ditutup. */
+  incomplete?: boolean
   name: string
   date: string
   time: string
 }
 export interface Service extends ServiceInput {
+  /** KG-11 */
+  incomplete: boolean
   id: string
   scope: string
   locked: boolean
   present: number
+  /** JD-14: berasal dari jadwal pelayanan dan belum lewat, jadi perubahannya ikut ke jadwal. */
+  scheduled?: boolean
 }
 export type Method = 'Scan QR' | 'Manual'
 export interface PresentKid {
@@ -66,6 +79,8 @@ export interface PresentKid {
   groupName: string | null
   attendedAt: string
   method: Method
+  /** AN-9: data anaknya sudah dihapus, tetapi absennya tetap terhitung. */
+  former?: boolean
 }
 export interface ServiceAttendance {
   service: Service
@@ -75,7 +90,7 @@ export interface MergePlan {
   moved: number
   duplicate: number
   before: number
-  filled: ('birth_date' | 'parent_name' | 'mobile' | 'school' | 'address' | 'group_name' | 'shepherd')[]
+  filled: ('birth_date' | 'father_name' | 'mother_name' | 'guardian_name' | 'mobile' | 'school' | 'address' | 'group_name' | 'shepherd')[]
   hasPoints: boolean
 }
 export interface PointEntry {
@@ -103,6 +118,11 @@ export interface PeriodSummary {
   /** Kegiatan yang belum mulai, jadi pindah ke periode berikutnya. */
   moving: Service[]
 }
+export interface FormerKid {
+  id: string
+  name: string
+  birthDate: string | null
+}
 /** LP-1. Jumlah anak menghitung setiap anak sekali per hari, per minggu, atau di seluruh rentangnya. */
 export interface AttendanceReport {
   months: string[]
@@ -113,11 +133,32 @@ export interface AttendanceReport {
   kids: number
   average: number
   newKids: number
-  weeks: { first: string; last: string; kids: number }[]
-  byName: { name: string; held: number; attendance: number; average: number }[]
+  /** missing: semua ibadah di minggu itu kehadirannya tidak lengkap (LP-16). */
+  weeks: { first: string; last: string; kids: number; missing: boolean }[]
+  /** dates: tanggal, jumlah absennya, dan jam mulainya. incomplete: sama, untuk yang kehadirannya tidak lengkap (KG-11). Yang itu tidak ada di dates dan average. */
+  byName: { name: string; held: number; attendance: number; average: number | null; dates: [string, number, string][]; incomplete: [string, number, string][] }[]
+  /** Rata-rata per ibadah dari semua kegiatan. null kalau tidak ada yang kehadirannya lengkap. */
+  serviceAverage: number | null
+  /** LP-17: ibadah di rentang ini yang baru dihitung sejak satu tanggal. Yang sebelum itu tidak ada di byName. */
+  countedFrom: [string, string][]
   registered: { month: string; kids: number }[]
   /** Nama kegiatan yang bisa dipilih di rentang ini (LP-6). */
   names: string[]
+  /** Absen yang memakai Scan QR. */
+  scans: number
+  /** LP-9: ID anak dan kali hadirnya, dari yang paling sering. Yang tidak pernah hadir tidak ada di sini. */
+  times: [string, number][]
+  /** AN-9: nama di balik ID di times yang data anaknya sudah dihapus. */
+  former: FormerKid[]
+  /** LP-11. Hanya terisi kalau nama kegiatannya dipilih. */
+  helpers: ServedHelper[]
+}
+/** Pembina dan banyaknya ibadah yang ia layani. Tugas yang paling sering di depan. */
+export interface ServedHelper {
+  id: string
+  name: string
+  times: number
+  tasks: string[]
 }
 /** Rentang dan nama kegiatan yang dilaporkan. Kosong berarti seluruh periode atau tahun, dan semua kegiatan. */
 export interface ReportFilter {
@@ -167,6 +208,12 @@ export interface WaitingCard {
   days: number
   /** Masuk batch berikutnya. */
   ready: boolean
+  /** KR-5: sudah melewati batas umur per 1 Juli tahun ajaran ini. */
+  old: boolean
+  /** KR-14: tetap dicetak walaupun melewati batas umur. */
+  allowed: boolean
+  /** Kolom yang harus diisi dulu. */
+  missing: MissingColumn[]
   reason: CardReason | null
   paidOn: string | null
   paidWith: PaymentMethod | null
@@ -174,6 +221,9 @@ export interface WaitingCard {
 export interface CardOverview {
   nextNumber: number
   minDays: number
+  ageLimit: number
+  /** Tanggal 1 Juli tahun ajaran ini. */
+  schoolYear: string
   waiting: WaitingCard[]
   batches: CardBatchSummary[]
 }
@@ -209,9 +259,11 @@ export interface CardEvent {
 export interface KidCard {
   fee: number
   minDays: number
+  ageLimit: number
+  schoolYear: string
   nextNumber: number
   /** Kosong kalau tidak sedang menunggu kartu, atau kartunya sedang dicetak. */
-  waiting: { days: number; ready: boolean } | null
+  waiting: Pick<WaitingCard, 'days' | 'ready' | 'old' | 'allowed' | 'missing'> | null
   request: CardReason | null
   printing: { id: string; number: number } | null
   lastBatch: { id: string; number: number; printedAt: string } | null
@@ -235,19 +287,32 @@ export interface CardPayment {
   /** Batch tempat kartu barunya dicetak. Kosong kalau laporannya dibatalkan, atau data anaknya dihapus sebelum kartunya dicetak. */
   batch: { number: number; started: boolean; printedAt: string | null } | null
 }
+export type Standing = 'pembina' | 'asisten' | 'aktivis'
 export interface HelperInput {
   name: string
+  /** Tanpa "Kak". Null berarti belum diisi. */
+  nickname: string | null
   mobile: string | null
   birthDate: string | null
   duties: string[]
   teams: string[]
   active: boolean
+  /** PB-8, hanya MDL. */
+  standing: Standing | null
 }
 export interface HelperRecord extends HelperInput {
   id: string
 }
+/** PB-8, hanya MDL dan hanya untuk Super Admin. Null berarti belum diisi, 'Belum' berarti belum ikut. */
+export interface HelperFaith {
+  kom: string | null
+  baptized: boolean | null
+  cool: string | null
+}
 export interface HelperDetail {
   helper: HelperRecord
+  /** Selalu null untuk selain Super Admin. */
+  faith: HelperFaith | null
   /** Mulai hari ini. */
   upcoming: { day: string; service: string; time: string; task: string; note: string | null }[]
   leaves: string[]
@@ -331,7 +396,6 @@ export interface MyRosterDay {
   day: string
   title: string | null
   dressCode: string | null
-  note: string | null
   leave: boolean
   tasks: MyTask[]
 }
@@ -355,7 +419,6 @@ export interface RosterDay {
   special: boolean
   title: string | null
   dressCode: string | null
-  note: string | null
   /** ID pembina yang izin. */
   leaves: string[]
 }
@@ -382,12 +445,21 @@ export interface RosterEntry {
   helperId: string | null
   otherName: string | null
 }
-export type RosterPerson = Omit<HelperRecord, 'mobile' | 'birthDate'>
+/** JD-13: jam yang berbeda di satu tanggal. time null berarti ibadahnya ditiadakan. */
+export interface RosterTime {
+  blockId: string
+  day: string
+  time: string | null
+}
+export type RosterPerson = Omit<HelperRecord, 'mobile' | 'birthDate' | 'standing'>
 export interface Roster {
+  /** JD-11: jadwal bulan ini sudah dibuat Super Admin. */
+  made: boolean
   /** JD-11: kapan terakhir diterbitkan. Null berarti masih draf. */
   publishedAt: string | null
   days: RosterDay[]
   blocks: RosterBlock[]
+  times: RosterTime[]
   entries: RosterEntry[]
   people: RosterPerson[]
 }
@@ -469,7 +541,7 @@ export interface ServiceReport {
 export interface ServiceReportDetail extends ServiceReport {
   team: { name: string; post: ReportPost | 'pencatat'; /** Punya akun aktif. */ reached: boolean }[]
   events: { id: number; at: string; by: string | null; action: 'dikirim' | 'ditandatangani' | 'penyesuaian'; note: string | null }[]
-  people: { id: string; name: string; duties: string[] }[]
+  people: { id: string; name: string; nickname: string | null; duties: string[] }[]
   /** Tanda tangan akun ini yang sudah tersimpan. */
   signature: string | null
 }
@@ -504,6 +576,8 @@ export interface ReportAlert {
 }
 export interface ReportPosts {
   services: string[]
+  /** PB-7: pasukan yang melayani setiap ibadah. */
+  teams: { name: string; service: string; time: string }[]
   posts: { service: string; post: ReportPost; helperId: string; name: string; reached: boolean }[]
 }
 export interface PushDevice {
@@ -525,7 +599,7 @@ export class AppError extends Error {
 }
 
 export function codeOf(error: PostgrestError, status: number): ErrorCode {
-  if (status === 0) return 'offline'
+  if (status === 0 || isDown(status)) return 'offline'
   if (error.message.includes('services_no_duplicate')) return 'kegiatan_dobel'
   if (error.message.includes('helpers_no_duplicate')) return 'pembina_dobel'
   if (error.message.includes('roster_entries_helper')) return 'pembina_terjadwal'
@@ -562,8 +636,8 @@ export function toApp(value: unknown): unknown {
 }
 const toRow = (input: object) => Object.fromEntries(Object.entries(input).map(([key, value]) => [snake(key), value as unknown]))
 const reportArgs = (scope: string, { from, to, names }: ReportFilter) => ({ p_scope: scope, p_from: from, p_to: to, p_names: names.length > 0 ? names : null })
-const HELPER_COLUMNS = 'id,name,mobile,birth_date,duties,teams,active'
-const serviceRow = (input: ServiceInput) => ({ name: input.name, service_date: input.date, start_time: input.time })
+const HELPER_COLUMNS = 'id,name,nickname,mobile,birth_date,duties,teams,active,standing'
+const serviceRow = (input: ServiceInput) => ({ name: input.name, service_date: input.date, start_time: input.time, ...(input.incomplete !== undefined && { attendance_incomplete: input.incomplete }) })
 
 export function createApi(client: SupabaseClient) {
   async function send<T>(request: PromiseLike<{ data: unknown; error: PostgrestError | null; status: number }>): Promise<T> {
@@ -609,6 +683,7 @@ export function createApi(client: SupabaseClient) {
     reportCard: (kidId: string, { reason, paidOn, paidWith }: CardReport) =>
       call<null>('report_card', { p_kid_id: kidId, p_reason: reason, p_paid_on: paidOn, p_paid_with: paidWith }),
     cancelCardReport: (kidId: string) => call<null>('cancel_card_report', { p_kid_id: kidId }),
+    allowCard: (kidId: string, allowed: boolean) => call<null>('allow_card', { p_kid_id: kidId, p_allowed: allowed }),
     cardPayments: () => call<CardPayment[]>('card_payment_list'),
 
     today: () => call<{ services: Service[]; uniqueKids: number }>('today_overview'),
@@ -621,10 +696,10 @@ export function createApi(client: SupabaseClient) {
 
     attendance: (serviceId: string, old?: ServiceAttendance | null) => changed('attendance', serviceId, old),
     attendedElsewhere: (serviceId: string, old?: { kidId: string; name: string; time: string }[]) => changed('elsewhere', serviceId, old),
-    record: (serviceId: string, kidId: string, method: Method, secondsAgo: number) =>
+    record: (serviceId: string, kidId: string, method: Method, secondsAgo: number, late = false) =>
       send<RecordOutcome>(
         client
-          .rpc('record_attendance', { p_service_id: serviceId, p_kid_id: kidId, p_method: method, p_seconds_ago: secondsAgo })
+          .rpc('record_attendance', { p_service_id: serviceId, p_kid_id: kidId, p_method: method, p_seconds_ago: secondsAgo, ...(late && { p_late: true }) })
           .abortSignal(AbortSignal.timeout(SEND_LIMIT_MS)),
       ),
     cancel: (serviceId: string, kidId: string) =>
@@ -658,6 +733,9 @@ export function createApi(client: SupabaseClient) {
     addHelper: (input: HelperInput) => send<{ id: string }>(client.from('helpers').insert(toRow(input)).select('id').single()),
     changeHelper: (id: string, changes: Partial<HelperInput>) =>
       send<{ id: string }>(client.from('helpers').update(toRow(changes)).eq('id', id).select('id').single()),
+    helperFaith: () => send<(HelperFaith & { helperId: string })[]>(client.from('helper_faith').select('helper_id,kom,baptized,cool')),
+    setHelperFaith: (id: string, { kom, baptized, cool }: HelperFaith) =>
+      call<null>('set_helper_faith', { p_helper_id: id, p_kom: kom, p_baptized: baptized, p_cool: cool }),
     deleteHelper: (id: string) => send<{ id: string }>(client.from('helpers').delete().eq('id', id).select('id').single()),
 
     accounts: () => call<Account[]>('account_list'),
@@ -680,6 +758,10 @@ export function createApi(client: SupabaseClient) {
 
     myRoster: () => call<MyRoster>('my_roster'),
     roster: (month: string) => call<Roster>('roster_month', { p_month: month }),
+    /** JD-12: hasilnya jumlah kegiatan yang ikut dibuat. */
+    makeRoster: (month: string) => call<number>('make_roster', { p_month: month }),
+    /** ID ibadah ke jamnya di tanggal itu. Null berarti ditiadakan. */
+    saveTimes: (day: string, times: Record<string, string | null>) => call<null>('save_roster_times', { p_day: day, p_times: times }),
     rosterNews: (month: string) => call<RosterNews[]>('roster_news', { p_month: month }),
     publishRoster: (month: string) => call<null>('publish_roster', { p_month: month }),
     setCell: (rowId: string, day: string, helperIds: string[], otherNames: string[]) =>
@@ -688,7 +770,7 @@ export function createApi(client: SupabaseClient) {
     copyDay: (from: string, to: string, blockId: string | null) =>
       call<number>('copy_roster_day', { p_from: from, p_to: to, p_block_id: blockId }),
     saveDay: (day: Omit<RosterDay, 'special'>) =>
-      call<null>('save_roster_day', { p_day: day.day, p_title: day.title, p_dress_code: day.dressCode, p_note: day.note, p_leaves: day.leaves }),
+      call<null>('save_roster_day', { p_day: day.day, p_title: day.title, p_dress_code: day.dressCode, p_leaves: day.leaves }),
     addSpecialDay: (day: string, title: string) => call<null>('add_special_day', { p_day: day, p_title: title }),
     removeSpecialDay: (day: string) => call<null>('remove_special_day', { p_day: day }),
     saveBlock: (block: { id: string | null; name: string; time: string; team: string | null; specialDate: string | null; copyFrom: string | null }) =>
@@ -727,6 +809,8 @@ export function createApi(client: SupabaseClient) {
     reportPosts: () => call<ReportPosts>('report_post_list'),
     setReportPosts: (service: string, posts: Record<ReportPost, string[]>) =>
       call<null>('set_report_posts', { p_service_name: service, p_koordinator: posts.koordinator, p_wakil: posts.wakil, p_penggerak: posts.penggerak }),
+    /** Status satu kakak di ibadah yang disebut. Null mencabutnya. */
+    setHelperPosts: (id: string, posts: Record<string, ReportPost | null>) => call<null>('set_helper_posts', { p_helper_id: id, p_posts: posts }),
 
     periodSummary: (period: string) => call<PeriodSummary>('period_summary', { p_period: period }),
     /** Hasilnya nama periode yang baru dibuka. */

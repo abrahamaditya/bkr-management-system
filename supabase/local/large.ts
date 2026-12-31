@@ -18,11 +18,11 @@ export async function seedLarge(query: Query, branch: BranchId, years = 1) {
   // Angka acak 0 sampai 1 yang tetap untuk isi yang sama.
   await query(`create or replace function pg_temp.dice(p text) returns double precision language sql immutable as $$ select (('x' || substr(md5(p), 1, 7))::bit(28)::int)::double precision / 268435456 $$`)
   await query(
-    `insert into public.kids (id, name, birth_date, address, mobile, parent_name, school, group_name, card_printed, card_delivered, created_at)
+    `insert into public.kids (id, name, birth_date, address, mobile, mother_name, school, group_name, card_printed, card_delivered, created_at)
      select chr(65 + i / 17576 % 26) || chr(65 + i / 676 % 26) || chr(65 + i / 26 % 26) || chr(65 + i % 26) || '-' || lpad((i * 7919 % 10000)::text, 4, '0'),
        ($1::text[])[1 + i % 20] || ' ' || ($2::text[])[1 + i / 20 % 20] || ' ' || chr(65 + i / 400 % 26) || chr(97 + i / 10400 % 26) || 'a',
        case when i % 8 = 0 then null else date '2012-01-01' + (pg_temp.dice('lahir' || i) * 4700)::int end,
-       'Jl. Contoh Besar No. ' || i || ', Tangerang', '0813' || lpad(i::text, 8, '0'), 'Orang Tua ' || i, case when i % 5 = 0 then null else 'SD Contoh ' || i % 40 end,
+       'Jl. Contoh Besar No. ' || i || ', Tangerang', '0813' || lpad(i::text, 8, '0'), 'Mami ' || i, case when i % 5 = 0 then null else 'SD Contoh ' || i % 40 end,
        case when $3 then (array['Champion', 'Joyful', 'Love', 'Warrior'])[1 + i % 4] end, not $3 and i % 2 = 0, not $3 and i % 4 = 0,
        timestamptz '2026-12-20 08:00+07' - make_interval(days => (pg_temp.dice('daftar' || i) * 365 * $5)::int)
      from generate_series(0, $4 - 1) i`,

@@ -1,10 +1,13 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import type { CardBatch } from './api'
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { Api, CardBatch } from './api'
 import { useAction, useData } from './provider'
+
+export const cardsQuery = (api: Api) => queryOptions({ queryKey: ['cards'], queryFn: () => api.cards() })
+export const paymentsQuery = (api: Api) => queryOptions({ queryKey: ['card-payments'], queryFn: () => api.cardPayments() })
 
 export function useCards() {
   const { api } = useData()
-  return useQuery({ queryKey: ['cards'], queryFn: () => api.cards() })
+  return useQuery(cardsQuery(api))
 }
 export function useCardBatch(id: string) {
   const { api } = useData()
@@ -16,7 +19,7 @@ export function useKidCard(kidId: string) {
 }
 export function useCardPayments() {
   const { api } = useData()
-  return useQuery({ queryKey: ['card-payments'], queryFn: () => api.cardPayments() })
+  return useQuery(paymentsQuery(api))
 }
 
 /** KR-2. Tandanya langsung berubah begitu tersimpan, supaya membagikan banyak kartu tidak terasa menunggu. */

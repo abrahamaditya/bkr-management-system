@@ -28,12 +28,12 @@ export async function openDatabase(branch: 'arcadia' | 'mdl') {
   }
   const addKid = async (name: string) =>
     (await one<{ id: string }>('pembina', 'insert into public.kids (name) values ($1) returning id', [name])).id
-  const record = async (serviceId: string, kidId: string, method = 'Manual', secondsAgo = 0, who: Who = 'pembina') =>
+  const record = async (serviceId: string, kidId: string, method = 'Manual', secondsAgo = 0, who: Who = 'pembina', late = false) =>
     (
       await one<{ r: { result: string; attended_at?: string } }>(
         who,
-        'select public.record_attendance($1, $2, $3, $4) as r',
-        [serviceId, kidId, method, secondsAgo],
+        'select public.record_attendance($1, $2, $3, $4, $5) as r',
+        [serviceId, kidId, method, secondsAgo, late],
       )
     ).r
   const points = async (kidId: string, period = '2025-26') =>

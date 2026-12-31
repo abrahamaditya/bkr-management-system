@@ -8,9 +8,24 @@ coverage/
 !.env.example
 *.local
 *adminsdk*.json
+*.pem
+*.key
+*.crt
 supabase/.temp/
+.vercel/
+.claude/settings.local.json
+*.log
+.DS_Store
+Thumbs.db
 # Data anak dari aplikasi lama. src/data tetap ikut.
 /data/
 /backups/
 /tools/**/data/
 /tools/**/backups/
+# Ekspor, laporan pindah data, dan hasil unduhan kartu. Isinya nama anak, dan repo ini publik.
+data-collection/
+/Modernland/
+/Arcadia/
+*.xlsx
+*.csv
+*.zip

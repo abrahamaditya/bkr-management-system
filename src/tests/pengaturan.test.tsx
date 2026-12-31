@@ -18,12 +18,14 @@ describe('Tampilan', () => {
   const phoneIs = (dark: boolean) => vi.stubGlobal('matchMedia', (query: string) => ({ matches: dark && query.includes('dark'), addEventListener() {}, removeEventListener() {} }))
   const isDark = () => document.documentElement.dataset.theme === 'dark'
 
-  it.each([true, false])('bawaannya mengikuti HP (gelap: %s)', async (dark) => {
-    phoneIs(dark)
+  it('bawaannya terang walaupun HP-nya gelap, dan baru mengikuti HP kalau dipilih', async () => {
+    phoneIs(true)
     watchDevice()
-    await server.openAs('pembina', '/pengaturan')
-    expect(await screen.findByRole('radio', { name: 'Ikuti perangkat' })).toBeChecked()
-    expect(isDark()).toBe(dark)
+    const user = await server.openAs('pembina', '/pengaturan')
+    expect(await screen.findByRole('radio', { name: 'Terang' })).toBeChecked()
+    expect(isDark()).toBe(false)
+    await user.click(screen.getByRole('radio', { name: 'Ikuti perangkat' }))
+    expect(isDark()).toBe(true)
   })
   it('pilihan sendiri mengalahkan pilihan HP, dan tetap dipakai setelah keluar', async () => {
     phoneIs(false)
@@ -46,17 +48,16 @@ describe('Suara dan getar', () => {
     await user.click(screen.getByRole('button', { name: 'Lonceng' }))
     expect(screen.getByRole('button', { name: 'Lonceng' })).toHaveAttribute('aria-pressed', 'true')
     expect(kept()).toMatchObject({ volume: 90, tone: 'lonceng', sound: true })
-    for (const name of ['Berhasil absen', 'Sudah absen', 'Gagal']) expect(screen.getByRole('button', { name })).toBeEnabled()
-    await user.click(await toggle(/^Suara waktu absen/))
+    for (const name of ['Berhasil Absen', 'Sudah Absen', 'Gagal']) expect(screen.getByRole('button', { name })).toBeEnabled()
+    await user.click(await toggle(/^Suara Waktu Absen/))
     expect(screen.queryByRole('slider')).toBeNull()
     expect(kept()).toMatchObject({ sound: false, volume: 90 })
   })
-  it('tombol suara di layar absen memakai pengaturan yang sama', async () => {
+  it('suara hanya diatur di Pengaturan, jadi layar absen tidak punya tombolnya', async () => {
     const id = await server.serviceId(branch.id === 'arcadia' ? 'Ibadah Anak Pagi' : 'Ibadah Reguler II')
-    const user = await server.openAs('pembina', `/absen/${id}`)
-    await user.click(await screen.findByRole('button', { name: /suara/i }))
-    await server.openAs('pembina', '/pengaturan')
-    expect(await toggle(/^Suara waktu absen/)).not.toBeChecked()
+    await server.openAs('pembina', `/absen/${id}`)
+    await screen.findByRole('tab', { name: 'Cari Nama' })
+    expect(screen.queryByRole('button', { name: /suara/i })).toBeNull()
   })
 })
 
@@ -109,7 +110,7 @@ describe.runIf(hasNotices)('Notifikasi', () => {
   const PEMBINA = sampleAccount('pembina').id
   const turnOn = async () => {
     const user = await server.openAs('pembina', '/pengaturan')
-    await user.click(await toggle(/^Notifikasi di perangkat ini/))
+    await user.click(await toggle(/^Notifikasi di Perangkat Ini/))
     await heading('Yang Dikabarkan')
     return user
   }
@@ -117,23 +118,23 @@ describe.runIf(hasNotices)('Notifikasi', () => {
   it('NT-5 dinyalakan, dipilih jenisnya, dicoba, lalu dimatikan', async () => {
     const user = await turnOn()
     expect(await devices()).toEqual([{ user_id: PEMBINA, silent: false }])
-    for (const name of [/^Jadwal terbit atau berubah/, /^Sehari sebelum bertugas/, /^5 menit sebelum doa persiapan/]) expect(await toggle(name)).toBeChecked()
+    for (const name of [/^Jadwal Terbit atau Berubah/, /^Sehari Sebelum Bertugas/, /^5 Menit Sebelum Doa Persiapan/]) expect(await toggle(name)).toBeChecked()
 
-    await user.click(await toggle(/^Sehari sebelum bertugas/))
+    await user.click(await toggle(/^Sehari Sebelum Bertugas/))
     await waitFor(async () => expect(await server.query('select jadwal, besok, doa from public.notice_choices')).toEqual([{ jadwal: true, besok: false, doa: true }]))
-    await user.click(await toggle(/^Tanpa bunyi/))
+    await user.click(await toggle(/^Tanpa Bunyi/))
     await waitFor(async () => expect(await devices()).toEqual([{ user_id: PEMBINA, silent: true }]))
-    await user.click(screen.getByRole('button', { name: 'Kirim contoh' }))
+    await user.click(screen.getByRole('button', { name: 'Kirim Contoh' }))
     await waitFor(async () => expect(await server.query('select kind from public.notices')).toEqual([{ kind: 'coba' }]))
 
-    await user.click(await toggle(/^Notifikasi di perangkat ini/))
+    await user.click(await toggle(/^Notifikasi di Perangkat Ini/))
     await waitFor(async () => expect(await devices()).toEqual([]))
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Yang Dikabarkan' })).toBeNull())
     expect(unsubscribe).toHaveBeenCalledOnce()
   })
   it('NT-6 keluar dari akun menghapus HP ini', async () => {
     const user = await turnOn()
-    await server.openAs('pembina', '/laporan')
+    await server.openAs('pembina', '/rekap')
     await user.click(await screen.findByRole('button', { name: 'Keluar' }))
     await screen.findByRole('button', { name: 'Masuk dengan Google' })
     await waitFor(async () => expect(await devices()).toEqual([]))
@@ -146,7 +147,7 @@ describe.runIf(hasNotices)('Notifikasi', () => {
   it('izin yang ditolak dijelaskan cara membukanya', async () => {
     answer = 'denied'
     const user = await server.openAs('pembina', '/pengaturan')
-    await user.click(await toggle(/^Notifikasi di perangkat ini/))
+    await user.click(await toggle(/^Notifikasi di Perangkat Ini/))
     expect(await screen.findByText(/^Notifikasi diblokir di browser ini/)).toBeInTheDocument()
     expect(await devices()).toEqual([])
   })
@@ -155,22 +156,12 @@ describe.runIf(hasNotices)('Notifikasi', () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)')
     await server.openAs('pembina', '/pengaturan')
     expect(await screen.findByText(/Pilih Tambah ke Layar Utama/)).toBeInTheDocument()
-    expect(screen.queryByRole('switch', { name: /^Notifikasi di perangkat ini/ })).toBeNull()
+    expect(screen.queryByRole('switch', { name: /^Notifikasi di Perangkat Ini/ })).toBeNull()
     vi.restoreAllMocks()
-  })
-  it('Jadwal Saya mengajak menyalakannya, dan ajakannya hilang setelah menyala', async () => {
-    const user = await server.openAs('pembina', '/jadwal-saya')
-    await user.click(await screen.findByRole('link', { name: /^Ingatkan saya sebelum bertugas/ }))
-    await user.click(await toggle(/^Notifikasi di perangkat ini/))
-    await heading('Yang Dikabarkan')
-    await server.openAs('pembina', '/jadwal-saya')
-    await heading('Minggu, 27 Desember 2026')
-    await waitFor(() => expect(server.calls.filter((call) => call.includes('push_settings')).length).toBeGreaterThan(2))
-    expect(screen.queryByRole('link', { name: /^Ingatkan saya/ })).toBeNull()
   })
   it('notifikasi yang diketuk membuka halamannya di aplikasi yang sudah terbuka', async () => {
     await server.openAs('pembina', '/')
-    await heading('Halo, Kak Aurel!')
+    await heading('Shalom, Kak Aurel!')
     act(() => listeners.forEach((listener) => listener(new MessageEvent('message', { data: { type: 'buka', url: '/jadwal-saya' } }))))
     expect(await heading('Jadwal Saya')).toBeInTheDocument()
   })

@@ -7,7 +7,8 @@ import { addDays, monthGrid, shiftMonth } from '../domain/calendar'
 import { useData } from '../data/provider'
 import { dotted, formatLongDate } from '../domain/time'
 import { text } from '../text/id'
-import { Field, FIELD } from './form'
+import { Field, FIELD, useEnterHint } from './form'
+import { CalledName, Highlight, Searched } from './Highlight'
 
 const copy = text.picker
 const GAP = 8
@@ -69,6 +70,8 @@ export interface Option {
   value: string
   label: string
   hint?: string
+  /** Nama panggilan. Ikut dicari, dan ditulis dengan "Kak". */
+  called?: string | null
   group?: string
 }
 /** Mulai sebanyak ini, daftarnya bisa dicari. */
@@ -84,7 +87,7 @@ export function OptionList({ label, options, selected, multiple = false, onPick 
   const typed = useRef({ text: '', at: 0 })
   const searchable = options.length >= SEARCH_FROM
   const needle = query.trim().toLowerCase()
-  const shown = needle ? options.filter((option) => `${option.label} ${option.hint ?? ''}`.toLowerCase().includes(needle)) : options
+  const shown = needle ? options.filter((option) => `${option.label} ${option.called ?? ''} ${option.hint ?? ''}`.toLowerCase().includes(needle)) : options
 
   useEffect(() => {
     // Di HP kolom cari tidak langsung dipilih, supaya keyboard tidak menutupi pilihannya.
@@ -117,7 +120,7 @@ export function OptionList({ label, options, selected, multiple = false, onPick 
     // Tombol panah di kolom cari juga menggerakkan pilihan.
     <div onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col">
       {searchable && (
-        <label className="m-3 mb-1 flex min-h-12 shrink-0 items-center gap-2.5 rounded-xl border-2 border-line px-3 focus-within:border-primary max-sm:mx-5">
+        <label className="m-3 mb-1 flex min-h-12 shrink-0 items-center gap-2.5 rounded-[1.25rem] border-2 border-outline bg-field px-4 focus-within:border-primary max-sm:mx-5">
           <Search size={20} strokeWidth={2.8} className="text-muted" aria-hidden="true" />
           <input
             ref={input}
@@ -137,7 +140,7 @@ export function OptionList({ label, options, selected, multiple = false, onPick 
         </label>
       )}
       <ul ref={list} id={id} role="listbox" tabIndex={0} aria-label={label} aria-multiselectable={multiple || undefined} aria-activedescendant={activeId} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 outline-none max-sm:px-4 max-sm:pb-[calc(1rem+env(safe-area-inset-bottom))]">
-        {shown.map((option, i) => {
+        <Searched query={query}>{shown.map((option, i) => {
           const on = selected.includes(option.value)
           return [
             option.group && option.group !== shown[i - 1]?.group && (
@@ -155,13 +158,14 @@ export function OptionList({ label, options, selected, multiple = false, onPick 
             >
               {multiple && <Box on={on} />}
               <span className="min-w-0 flex-1">
-                <span className="block text-lg leading-tight">{option.label}</span>
-                {option.hint && <span className="block text-sm font-semibold text-muted">{option.hint}</span>}
+                <span className="block text-lg leading-tight"><Highlight>{option.label}</Highlight></span>
+                {option.called && <span className="block text-sm text-muted"><CalledName>{option.called}</CalledName></span>}
+                {option.hint && <span className="block text-sm text-muted"><Highlight>{option.hint}</Highlight></span>}
               </span>
               {!multiple && on && <Check size={22} strokeWidth={3.4} aria-hidden="true" className="shrink-0" />}
             </li>,
           ]
-        })}
+        })}</Searched>
         {shown.length === 0 && <li role="presentation" className="px-3 py-6 text-center font-bold text-muted">{copy.nothing(query)}</li>}
       </ul>
     </div>
@@ -169,12 +173,16 @@ export function OptionList({ label, options, selected, multiple = false, onPick 
 }
 
 export const Box = ({ on }: { on: boolean }) => (
-  <span aria-hidden="true" className={`inline-flex size-6 shrink-0 items-center justify-center rounded-lg border-2 ${on ? 'border-primary bg-primary text-on-face' : 'border-line bg-surface'}`}>
+  <span aria-hidden="true" className={`inline-flex size-6 shrink-0 items-center justify-center rounded-lg border-2 ${on ? 'border-primary bg-primary text-on-face' : 'border-outline bg-surface'}`}>
     {on && <Check size={16} strokeWidth={4} />}
   </span>
 )
 
-const PILL = 'inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border-2 border-line bg-surface py-1 pr-3 pl-4 text-left leading-tight font-bold'
+const LOOKS = {
+  field: `${FIELD} flex items-center gap-2 py-1 max-[379px]:px-3 max-[379px]:text-base text-left leading-tight aria-expanded:border-primary`,
+  pill: 'inline-flex min-h-11 max-w-full items-center gap-2 rounded-[1.25rem] border-2 border-outline bg-field py-1 pr-3 pl-4 text-left leading-tight font-bold aria-expanded:border-primary',
+  text: 'inline-flex min-h-11 max-w-full items-center gap-1 text-left leading-tight font-bold text-muted aria-expanded:text-primary',
+}
 
 interface FieldProps {
   id?: string
@@ -184,7 +192,7 @@ interface FieldProps {
 interface TriggerProps extends FieldProps {
   label: string
   /** field: selebar kolom isian. pill: kecil, untuk dipasang di samping judul. */
-  look?: 'field' | 'pill'
+  look?: keyof typeof LOOKS
   className?: string
 }
 
@@ -208,9 +216,9 @@ export function Select({ label, options, value, onChange, placeholder, look = 'f
           event.preventDefault()
           setOpen(true)
         }}
-        className={`${look === 'field' ? `${FIELD} flex items-center gap-2 py-1 text-left leading-tight` : `${PILL} text-muted`} aria-expanded:border-primary ${className}`}
+        className={`${LOOKS[look]} ${className}`}
       >
-        <span className={`min-w-0 flex-1 truncate ${chosen ? '' : 'text-muted'}`}>{chosen?.label ?? placeholder ?? copy.choose}</span>
+        <span className={`min-w-0 flex-1 truncate ${chosen ? '' : 'font-normal text-muted'}`}>{chosen?.label ?? placeholder ?? copy.choose}</span>
         <ChevronDown size={20} strokeWidth={3} aria-hidden="true" className={`shrink-0 text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
@@ -238,13 +246,13 @@ export function MultiSelect({ label, options, value, onChange, placeholder }: { 
   return (
     <>
       <button ref={button} type="button" role="combobox" aria-haspopup="listbox" aria-expanded={open} aria-label={label} onClick={() => setOpen(true)} className={`${FIELD} flex items-center gap-2 py-1 text-left leading-tight aria-expanded:border-primary`}>
-        <span className={`min-w-0 flex-1 truncate ${names.length > 0 ? '' : 'text-muted'}`}>{names.join(', ') || placeholder}</span>
+        <span className={`min-w-0 flex-1 truncate ${names.length > 0 ? '' : 'font-normal text-muted'}`}>{names.join(', ') || placeholder}</span>
         <ChevronDown size={20} strokeWidth={3} aria-hidden="true" className="shrink-0 text-muted" />
       </button>
       {open && (
         <Panel anchor={button.current!} title={label} onClose={() => setOpen(false)}>
           <OptionList label={label} multiple options={options} selected={value} onPick={(picked) => onChange(value.includes(picked) ? value.filter((item) => item !== picked) : [...value, picked])} />
-          <div className="flex shrink-0 justify-end gap-2 border-t-2 border-line p-2 max-sm:pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
+          <div className="flex shrink-0 justify-end gap-2 border-t border-line p-2 max-sm:pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
             {value.length > 0 && <button type="button" onClick={() => onChange([])} className="min-h-11 rounded-xl px-4 font-bold text-muted hover:bg-canvas">{copy.none}</button>}
             <button type="button" onClick={() => setOpen(false)} className="min-h-11 rounded-xl px-4 font-bold text-primary hover:bg-canvas">{copy.done}</button>
           </div>
@@ -255,7 +263,7 @@ export function MultiSelect({ label, options, value, onChange, placeholder }: { 
 }
 
 /** Tombol yang bentuknya seperti kolom isian dan membuka panelnya sendiri. */
-function PanelField({ label, error, hint, icon: Icon, value, placeholder, compact = false, panel }: {
+function PanelField({ label, error, hint, icon: Icon, value, placeholder, compact = false, bare = false, panel }: {
   label: string
   error?: string | null
   hint?: ReactNode
@@ -263,19 +271,21 @@ function PanelField({ label, error, hint, icon: Icon, value, placeholder, compac
   value: string
   placeholder: string
   compact?: boolean
+  /** Tanpa judul di atasnya, kalau namanya sudah tertulis di baris yang sama. */
+  bare?: boolean
   panel: (close: () => void) => ReactNode
 }) {
   const button = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
-  const trigger = (props: FieldProps) => (
-    <button ref={button} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${label}, ${value || placeholder}`} {...props} onClick={() => setOpen(true)} className={`${FIELD} flex items-center gap-2.5 py-1 text-left leading-tight aria-expanded:border-primary ${compact ? 'px-3 text-base' : ''}`}>
-      <Icon size={compact ? 18 : 22} strokeWidth={2.6} aria-hidden="true" className="shrink-0 text-muted" />
-      <span className={`min-w-0 flex-1 truncate ${value ? '' : 'text-muted'}`}>{value || placeholder}</span>
+  const trigger = (props: Partial<FieldProps>) => (
+    <button ref={button} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${label}, ${value || placeholder}`} {...props} onClick={() => setOpen(true)} className={`${FIELD} max-[379px]:px-3 max-[379px]:text-base flex items-center gap-2.5 py-1 text-left leading-tight aria-expanded:border-primary ${compact ? 'px-3! text-base!' : ''} ${bare ? 'min-h-11!' : ''}`}>
+      <Icon size={compact ? 18 : 22} strokeWidth={2.6} aria-hidden="true" className={`shrink-0 text-muted ${bare ? 'max-[379px]:hidden' : ''}`} />
+      <span className={`min-w-0 flex-1 text-balance ${value ? '' : 'font-normal text-muted'}`}>{value || placeholder}</span>
     </button>
   )
   return (
     <>
-      <Field label={label} error={error} hint={hint}>{trigger}</Field>
+      {bare ? trigger({}) : <Field label={label} error={error} hint={hint}>{trigger}</Field>}
       {open && <Panel anchor={button.current!} title={label} onClose={() => setOpen(false)}>{panel(() => setOpen(false))}</Panel>}
     </>
   )
@@ -376,7 +386,7 @@ function Calendar({ label, value, min, max, onPick, onClear }: { label: string; 
                   go(target)
                   setMonths(false)
                 }}
-                className="min-h-12 rounded-xl font-bold hover:bg-canvas disabled:opacity-30 aria-pressed:bg-primary aria-pressed:text-on-face"
+                className="min-h-12 rounded-xl font-bold hover:bg-canvas disabled:opacity-30 aria-pressed:bg-primary-soft aria-pressed:text-primary aria-pressed:ring-2 aria-pressed:ring-primary aria-pressed:ring-inset"
               >
                 {name}
               </button>
@@ -402,7 +412,7 @@ function Calendar({ label, value, min, max, onPick, onClear }: { label: string; 
                         disabled={!inside(day, min, max)}
                         onClick={() => onPick(day)}
                         className={`mx-auto flex size-10 items-center justify-center rounded-full text-lg font-bold tabular-nums disabled:opacity-30 ${
-                          day === value ? 'bg-primary text-on-face' : `hover:bg-canvas ${day === today ? 'ring-2 ring-primary ring-inset' : ''} ${column === 0 ? 'text-danger' : ''}`
+                          day === value ? 'bg-primary-soft text-primary ring-2 ring-primary ring-inset' : `hover:bg-canvas ${day === today ? 'bg-track' : ''} ${column === 0 ? 'text-danger' : ''}`
                         }`}
                       >
                         {Number(day.slice(8))}
@@ -426,13 +436,15 @@ function Calendar({ label, value, min, max, onPick, onClear }: { label: string; 
 const HOURS = Array.from({ length: 24 }, (_, i) => pad(i))
 const MINUTES = Array.from({ length: 12 }, (_, i) => pad(i * 5))
 
-export function TimeField({ label, value, onChange, error, hint }: { label: string; value: string; onChange: (value: string) => void; error?: string | null; hint?: ReactNode }) {
+export function TimeField({ label, value, onChange, error, hint, bare }: { label: string; value: string; onChange: (value: string) => void; error?: string | null; hint?: ReactNode; bare?: boolean }) {
   return (
     <PanelField
       label={label}
       error={error}
       hint={hint}
       icon={Clock3}
+      bare={bare}
+      compact={bare}
       value={value && dotted(value)}
       placeholder={copy.time}
       panel={(close) => <Clock value={value} onChange={onChange} onDone={close} />}
@@ -444,7 +456,7 @@ function Clock({ value, onChange, onDone }: { value: string; onChange: (value: s
   const [hour = '', minute = ''] = value.split(':')
   // Jam dari data lama bisa saja tidak kelipatan 5 menit.
   const minutes = minute && !MINUTES.includes(minute) ? [...MINUTES, minute].sort() : MINUTES
-  const cell = 'min-h-11 rounded-xl text-lg font-bold tabular-nums hover:bg-canvas aria-pressed:bg-primary aria-pressed:text-on-face'
+  const cell = 'min-h-11 rounded-xl text-lg font-bold tabular-nums hover:bg-canvas aria-pressed:bg-primary-soft aria-pressed:text-primary aria-pressed:ring-2 aria-pressed:ring-primary aria-pressed:ring-inset'
   return (
     <div className="p-4 max-sm:px-5 max-sm:pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:w-84">
       <p aria-live="polite" className="mb-2 text-center font-display text-3xl font-bold tabular-nums">{dotted(value || '--:--')}</p>
@@ -472,36 +484,31 @@ export const toParts = (date: string | null): DateParts => {
 }
 
 /** Tanggal lahir lebih cepat diketik daripada dicari di kalender. */
-export function PartsInput({ value, onChange, className = FIELD }: { value: DateParts; onChange: (change: Partial<DateParts>) => void; className?: string }) {
-  const id = useId()
-  const number = (key: 'day' | 'year', label: string, length: number, autoComplete: string) => (
-    <div>
-      <label htmlFor={`${id}-${key}`} className="mb-1 block font-bold">{label}</label>
-      <input id={`${id}-${key}`} inputMode="numeric" autoComplete={autoComplete} maxLength={length} className={`${className} px-2! text-center`} value={value[key]} onChange={(event) => onChange({ [key]: event.target.value.replace(/\D/g, '') })} />
-    </div>
+export function PartsInput({ value, onChange, wrong = [], className = FIELD }: { value: DateParts; onChange: (change: Partial<DateParts>) => void; wrong?: (keyof DateParts)[]; className?: string }) {
+  const copy = text.onboarding.birthDate
+  const enterKeyHint = useEnterHint()
+  const number = (key: 'day' | 'year', length: number, autoComplete: string) => (
+    <input aria-label={copy[key]} aria-invalid={wrong.includes(key)} inputMode="numeric" enterKeyHint={enterKeyHint} autoComplete={autoComplete} maxLength={length} placeholder={copy[key]} className={`${className} px-0.5! text-center placeholder:text-[0.95rem]`} value={value[key]} onChange={(event) => onChange({ [key]: event.target.value.replace(/\D/g, '') })} />
   )
   return (
-    <div className="grid grid-cols-[4rem_1fr_5rem] gap-2">
-      {number('day', text.onboarding.birthDate.day, 2, 'bday-day')}
-      <div>
-        <label htmlFor={`${id}-month`} className="mb-1 block font-bold">{text.onboarding.birthDate.month}</label>
-        <Select
-          id={`${id}-month`}
-          label={text.onboarding.birthDate.month}
-          placeholder={text.onboarding.birthDate.pickMonth}
-          options={text.months.map((name, i) => ({ value: String(i + 1), label: name }))}
-          value={value.month}
-          onChange={(month) => onChange({ month })}
-          className={`${className} px-3!`}
-        />
-      </div>
-      {number('year', text.onboarding.birthDate.year, 4, 'bday-year')}
+    <div className="grid grid-cols-[4.75rem_minmax(0,1fr)_5rem] gap-2 max-[379px]:grid-cols-[4.5rem_minmax(0,1fr)_4.5rem] max-[379px]:gap-1.5">
+      {number('day', 2, 'bday-day')}
+      <Select
+        label={copy.month}
+        aria-invalid={wrong.includes('month')}
+        placeholder={copy.month}
+        options={text.months.map((name, i) => ({ value: String(i + 1), label: name }))}
+        value={value.month}
+        onChange={(month) => onChange({ month })}
+        className={`${className} px-3!`}
+      />
+      {number('year', 4, 'bday-year')}
     </div>
   )
 }
 
 /** Isian tanggal lahir di formulir. Boleh kosong, tetapi tidak boleh terisi sebagian. */
-export function BirthField({ label, value, min, max, outOfRange, checked, hint, onChange }: {
+export function BirthField({ label, value, min, max, outOfRange, checked, hint, note, onChange }: {
   label: string
   value: string | null
   min: string
@@ -509,6 +516,8 @@ export function BirthField({ label, value, min, max, outOfRange, checked, hint, 
   outOfRange: string
   checked: boolean
   hint?: ReactNode
+  /** Di kanan judulnya, misalnya umurnya, supaya tahun yang salah ketik langsung ketahuan. */
+  note?: string | false | null
   onChange: (date: string | null, problem: string | null) => void
 }) {
   const id = useId()
@@ -525,9 +534,13 @@ export function BirthField({ label, value, min, max, outOfRange, checked, hint, 
   const error = problem && (checked || problem !== text.onboarding.birthDate.missing) ? problem : null
   return (
     <div role="group" aria-labelledby={id} aria-describedby={`${id}-info`}>
-      <p id={id} className="mb-1.5 font-bold">{label}</p>
+      <div className="mb-1.5 flex items-baseline justify-between gap-3">
+        <p id={id} className="font-bold">{label}</p>
+        {!problem && note && <p aria-live="polite" className="text-[0.95rem] text-muted">{note}</p>}
+      </div>
       <PartsInput
         value={parts}
+        wrong={!error ? [] : error === text.onboarding.birthDate.missing ? (['day', 'month', 'year'] as const).filter((key) => (key === 'year' ? parts.year.length !== 4 : !parts[key])) : ['day', 'month', 'year']}
         onChange={(change) => {
           const next = { ...parts, ...change }
           setParts(next)

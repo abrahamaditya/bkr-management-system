@@ -16,15 +16,15 @@
 :root {
   color-scheme: light;
   --ink: #26244d;
-  --muted: #5f5e80;
+  --muted: #56557b;
   --line: #e0e3ef;
   --surface: #ffffff;
-  --success: #0a7740;
+  --success: #086b38;
   --success-edge: #06522b;
   --success-soft: #dcf6e6;
   --warn: #7a4f00;
   --warn-soft: #fff0c7;
-  --danger: #c4161c;
+  --danger: #b8131a;
   --danger-edge: #8e0f14;
   --danger-soft: #ffe4e4;
   --sun: #ffc93c;
@@ -34,21 +34,29 @@
   --blue-deep: #1560f0;
   --amber: #f7b02c;
   --orange-deep: #f0641e;
-  --cross: #5b1a78;
-  --grass: #46c274;
-  --grass-deep: #2fa35c;
   /* Selalu gelap: wajah anak-anak, teks di atas kuning, kamera, dan tirai di belakang dialog. */
   --shade: #26244d;
+  /* Rambut anak di gambar. Sebagian menempel di wajah, sebagian di latar halaman. */
+  --hair: #26244d;
+  /* Gelembung flanel dan benang jahitnya. */
+  --felt: #fffaf0;
+  --thread: #f58a6a;
   /* Teks di atas tombol dan tanda berwarna. */
   --on-face: #ffffff;
   /* Kotak pesan yang warnanya berlawanan dengan halaman. */
   --note: #26244d;
   --on-note: #ffffff;
-  --edge: #cdd1e3;
   --quiet: #f0f2f9;
-  --on-quiet: #6f6e90;
+  /* Hanya untuk filter, supaya tidak tertukar dengan tombol dan pilihan. */
+  --filter: #7a1fa2;
+  /* Potongan nama yang cocok dengan isi kolom cari. Teks di atasnya selalu gelap. */
+  --found: #ffe066;
+  /* Bagian yang sedang dibuka di dalam deretan tab. */
+  --raised: #ffffff;
   --silver: #dfe3f2;
   --silver-edge: #aab1cc;
+  /* Garis tepi baju di dress code, supaya baju putih dan hitam tetap terlihat. */
+  --shirt-edge: #b9bfd8;
   --bronze: #f6bf8d;
   --bronze-edge: #c67d3d;
   --sun-edge: #c98f00;
@@ -64,26 +72,64 @@
   --on-purple: #5b1a78;
   --green-soft: #d5f3e0;
   --on-green: #0a6236;
+  /* Warna badan karakter. */
+  --blush: #ff6f9f;
+  --mint: #62d9a5;
+  --lilac: #a99bff;
+  --coral: #ff9478;
+  --sky: #74b8ff;
+  /* Kartu besar untuk ibadah yang absennya sedang dibuka. */
+  --pop-pink: #ffc8e1;
+  --pop-cyan: #a6eef7;
+  --pop-amber: #ffdd85;
+  --pop-blue: #bcd7ff;
+  --pop-purple: #d9ccff;
+  --pop-green: #b5efcf;
+  /* Latar halaman (stage) polos dan hampir putih. Isi halaman berada di lembar putih di atasnya. Di lembar ada panel (tile), dan di dalam panel ada isian (inset). */
+  --sheet: #ffffff;
+  --inset: #ffffff;
+  /* Isian dan pilihan di samping judul, di luar lembar. */
+  --stage-field: #ffffff;
+  --lift: 0 10px 30px -8px rgb(20 22 70 / 0.35);
+  /* Batang, garis, dan lingkaran di Rekap. Kontras dan bedanya untuk yang buta warna sudah diukur. */
+  --chart-blue: #2a7be4;
+  --chart-amber: #d87400;
+  --chart-purple: #8159d6;
+  --chart-green: #1a9a58;
+  --chart-pink: #d9418f;
+  --chart-cyan: #0d93a8;
+  --chart-quiet: #868bab;
 }
 
 [data-branch='mdl'] {
-  --primary: #0b5fdb;
+  --primary: #0a57c9;
+  --primary-face: #1565e8;
+  --on-primary: #ffffff;
   /* Untuk berkas yang diunduh. Tidak ikut tema gelap. */
   --print: #0b5fdb;
-  --primary-edge: #07429b;
-  --primary-soft: #e2eeff;
-  --canvas: #f3f9ff;
-  --sky: #8fd3ff;
-  --cloud: #ffffff;
+  --primary-edge: #0a45a8;
+  --primary-soft: #dfeaff;
+  --tile: #eff5ff;
+  --canvas: #dfe9fb;
+  --line: #d9e3f5;
+  /* Garis tepi tombol, pilihan, dan isian. Alas deretan tab. */
+  --outline: #b9c6df;
+  --track: #e6eaf3;
+  --stage: #f1f4fa;
 }
 [data-branch='arcadia'] {
-  --primary: #b34500;
+  --primary: #a84100;
+  --primary-face: #ff9330;
+  --on-primary: #3b1a00;
   --print: #b34500;
-  --primary-edge: #7c3000;
-  --primary-soft: #ffead9;
-  --canvas: #fff8ef;
-  --sky: #ffc46b;
-  --cloud: #fff3dc;
+  --primary-edge: #d46c0c;
+  --primary-soft: #ffe8d2;
+  --tile: #fdf4ea;
+  --canvas: #f8e6d1;
+  --line: #f0dfcb;
+  --outline: #dcc6ad;
+  --track: #f1ebe3;
+  --stage: #f9f5ef;
 }
 
 /* Tema gelap: tombolnya tetap cerah dengan teks gelap, latarnya biru malam. */
@@ -101,18 +147,21 @@
   --danger: #ff8f8f;
   --danger-edge: #ffb3b3;
   --danger-soft: #4a1e2b;
-  --cross: #d9b3f0;
-  --grass: #22683f;
-  --grass-deep: #184c2e;
   --shade: #0b0e20;
+  --hair: #7278b0;
+  --felt: #2a3060;
+  --thread: #ffb199;
   --on-face: #0b0e20;
   --note: #eeedfb;
   --on-note: #13162e;
-  --edge: #070917;
   --quiet: #1d2140;
-  --on-quiet: #a3a2c2;
+  --filter: #dcbcf7;
+  --raised: #414880;
+  --track: #1d2140;
+  --outline: #4b527f;
   --silver: #8f96b8;
   --silver-edge: #646b8d;
+  --shirt-edge: #7d84ad;
   --bronze: #c98a52;
   --bronze-edge: #8f5a2b;
   --pink-soft: #4d1f3a;
@@ -127,22 +176,45 @@
   --on-purple: #dcbcf7;
   --green-soft: #17452f;
   --on-green: #93e8b7;
+  --pop-pink: var(--pink-soft);
+  --pop-cyan: var(--cyan-soft);
+  --pop-amber: var(--amber-soft);
+  --pop-blue: var(--blue-soft);
+  --pop-purple: var(--purple-soft);
+  --pop-green: var(--green-soft);
+  --tile: var(--surface);
+  --inset: #242949;
+  --lift: 0 10px 30px -8px rgb(0 0 0 / 0.7);
+  --chart-blue: #4f96f5;
+  --chart-amber: #d58a1f;
+  --chart-purple: #9a7bea;
+  --chart-green: #2fa56a;
+  --chart-pink: #e0609f;
+  --chart-cyan: #22a0b5;
+  --chart-quiet: #7d84ad;
+  --stage-field: #20264a;
 }
 :root[data-theme='dark'][data-branch='mdl'] {
   --primary: #5b9bff;
+  --primary-face: var(--primary);
   --primary-edge: #2b5cad;
+  --on-primary: var(--on-face);
   --primary-soft: #162a59;
-  --canvas: #090b1a;
-  --sky: #112a54;
-  --cloud: #294875;
+  --line: #313659;
+  --canvas: #1b2042;
+  --sheet: #090b1a;
+  --stage: #12152d;
 }
 :root[data-theme='dark'][data-branch='arcadia'] {
   --primary: #ffa05c;
+  --primary-face: var(--primary);
   --primary-edge: #b8602a;
+  --on-primary: var(--on-face);
   --primary-soft: #4d2b18;
-  --canvas: #0e0b1a;
-  --sky: #3b2442;
-  --cloud: #5b3d5c;
+  --line: #313659;
+  --canvas: #1b2042;
+  --sheet: #0e0b1a;
+  --stage: #19132a;
 }
 
 @theme inline {
@@ -153,8 +225,17 @@
   --color-line: var(--line);
   --color-surface: var(--surface);
   --color-canvas: var(--canvas);
-  --color-sky: var(--sky);
+  --color-sheet: var(--sheet);
+  --color-tile: var(--tile);
+  --color-field: var(--field);
+  --color-outline: var(--outline);
+  --color-track: var(--track);
+  --color-raised: var(--raised);
+  --color-filter: var(--filter);
+  --color-stage: var(--stage);
   --color-primary: var(--primary);
+  --color-primary-face: var(--primary-face);
+  --color-on-primary: var(--on-primary);
   --color-primary-edge: var(--primary-edge);
   --color-primary-soft: var(--primary-soft);
   --color-success: var(--success);
@@ -171,15 +252,15 @@
   --color-note: var(--note);
   --color-on-note: var(--on-note);
   --color-quiet: var(--quiet);
-  --animate-slide: slide 260ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
   --animate-pop: pop 320ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
   --animate-rise: rise 240ms ease-out both;
   --animate-halo: halo 1.8s ease-out infinite;
   --animate-sweep: sweep 2.2s ease-in-out infinite alternate;
   --animate-bob: bob 1.9s ease-in-out infinite alternate;
-  --animate-hop: hop 1.1s ease-in-out infinite;
   --animate-forward: forward 280ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
   --animate-backward: backward 280ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  --animate-grow: grow 520ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  --animate-tall: tall 520ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
   --animate-confetti: confetti 3.6s linear infinite both;
 
   @keyframes pop {
@@ -188,17 +269,9 @@
   @keyframes rise {
     from { transform: translateY(16px); opacity: 0; }
   }
-  @keyframes slide {
-    from { transform: translateX(100%); }
-  }
   @keyframes bob {
     from { transform: translateY(0) rotate(-2deg); }
     to { transform: translateY(-6px) rotate(2deg); }
-  }
-  @keyframes hop {
-    0%, 55%, 100% { transform: translateY(0); }
-    25% { transform: translateY(-22px); }
-    65% { transform: translateY(-5px); }
   }
   @keyframes forward {
     from { transform: translateX(56px); opacity: 0; }
@@ -211,6 +284,12 @@
     85% { opacity: 1; }
     100% { transform: translateY(105vh) rotate(var(--spin)); opacity: 0; }
   }
+  @keyframes grow {
+    from { transform: scaleX(0); }
+  }
+  @keyframes tall {
+    from { transform: scaleY(0); }
+  }
   @keyframes halo {
     from { transform: scale(1); opacity: 0.55; }
     to { transform: scale(1.45); opacity: 0; }
@@ -222,46 +301,124 @@
 }
 
 @layer base {
+  /* Tanpa kolom yang dibatasi, satu nama panjang membuat seluruh daftar lebih lebar dari layar HP. grid-cols-* tetap menang. */
+  [class*='grid'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
   html {
+    /* Batang gulir selalu ada, jadi halaman pendek dan panjang tepinya sama, dan latarnya tidak menyisakan garis di kanan. */
+    overflow-y: scroll;
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
   }
+  /* Hint di dalam isian lebih tipis daripada isinya, supaya tidak dikira sudah terisi. */
+  ::placeholder {
+    color: var(--muted);
+    font-weight: 400;
+  }
+  mark {
+    background: var(--found);
+    color: var(--shade);
+    border-radius: 0.3em;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
   body {
-    @apply bg-canvas font-sans text-base text-ink antialiased;
+    @apply bg-stage font-sans text-base text-ink antialiased;
+    --field: var(--stage-field);
     min-height: 100dvh;
   }
   h1, h2, h3 {
     @apply font-display font-bold;
     text-wrap: balance;
   }
+  dialog {
+    @apply paper;
+  }
+  :root[data-theme='dark'] dialog { --tile: #1d2140; --field: #1d2140; --track: #0b0e20; }
   button, a, label { touch-action: manipulation; }
   button:not(:disabled), [role='button'] { cursor: pointer; }
   :focus-visible {
     outline: 3px solid var(--primary);
     outline-offset: 3px;
   }
+  /* Batang gulir untuk tetikus: tipis, membulat, tanpa panah dan tanpa kotak di belakangnya. */
+  @media (pointer: fine) {
+    ::-webkit-scrollbar { width: 0.875rem; height: 0.875rem; }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+      border: 0.25rem solid transparent;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--muted) 45%, transparent) padding-box;
+    }
+    ::-webkit-scrollbar-thumb:hover { background-color: var(--muted); }
+    dialog ::-webkit-scrollbar-track { margin-block: 0.25rem 1.5rem; }
+    @supports not selector(::-webkit-scrollbar) {
+      * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent; }
+    }
+  }
 }
 
+/* Isian, pilihan, dan tombol biasa sama-sama putih bergaris tepi, jadi terlihat di lembar maupun di dalam panel. */
+@utility paper {
+  --field: var(--surface);
+  color: var(--ink);
+}
+
+/* Panel di atas lembar: satu warna muda, tanpa garis dan tanpa bayangan. */
 @utility card {
-  @apply rounded-3xl border-2 border-line bg-surface;
-  border-bottom-width: 4px;
+  @apply paper rounded-[1.75rem] bg-tile;
+  --field: var(--inset);
 }
 
+/* Nama di setiap baris daftar. */
+@utility row-title {
+  @apply text-[1.0625rem] leading-snug font-bold;
+}
+
+/*
+ * Setiap peran punya bentuk dan warnanya sendiri:
+ * - Tombol selalu tebal di bawah. Yang utama berwarna penuh, yang lain putih bergaris tepi.
+ * - Pilihan (tanggal, ibadah, jawaban) rata. Yang terpilih berwarna muda dengan garis tepi tegas.
+ * - Tab berada di alas abu-abu. Yang dibuka putih dan terangkat.
+ * - Filter ungu, isian putih bersudut, dan panah untuk berpindah bulat tanpa warna.
+ */
 /* Tombol tebal: sisi bawahnya hilang saat ditekan. */
 @utility key {
-  @apply inline-flex min-h-12 select-none items-center justify-center gap-2 rounded-2xl px-5 font-display text-lg font-bold;
+  @apply inline-flex min-h-12 select-none items-center justify-center gap-2 rounded-full px-6 font-display text-lg font-bold;
   background: var(--key-face);
   color: var(--key-text, var(--on-face));
-  box-shadow: 0 4px 0 var(--key-edge);
+  box-shadow: inset 0 0 0 2px var(--key-line, transparent), 0 4px 0 var(--key-edge);
   margin-bottom: 4px;
   transition: transform 80ms, box-shadow 80ms;
   &:active:not(:disabled) {
     transform: translateY(4px);
-    box-shadow: 0 0 0 var(--key-edge);
+    box-shadow: inset 0 0 0 2px var(--key-line, transparent), 0 0 0 var(--key-edge);
   }
   &:disabled {
     opacity: 0.45;
   }
+}
+
+/* Tombol kecil untuk hal yang bukan tindakan utama halaman itu. */
+@utility key-small {
+  @apply inline-flex min-h-11 select-none items-center gap-1.5 rounded-full bg-field px-3.5 text-[0.95rem] leading-tight font-bold text-ink;
+  box-shadow: inset 0 0 0 2px var(--outline), 0 3px 0 var(--outline);
+  margin-bottom: 3px;
+  transition: transform 80ms, box-shadow 80ms;
+  &:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow: inset 0 0 0 2px var(--outline), 0 0 0 var(--outline);
+  }
+  &:disabled {
+    opacity: 0.45;
+  }
+}
+
+/* Batal dan Tutup. Tanpa kotak, supaya tidak terbaca sebagai pilihan atau tindakan. */
+@utility key-bare {
+  @apply inline-flex min-h-12 select-none items-center justify-center rounded-full px-6 font-display text-lg font-bold text-muted transition-colors hover:bg-canvas hover:text-ink disabled:opacity-45;
+  margin-bottom: 4px;
 }
 
 /* Panel dropdown, kalender, dan jam: naik dari bawah di HP, menempel ke tombolnya di layar lebar. */
@@ -271,11 +428,33 @@
     background: color-mix(in srgb, var(--shade) 60%, transparent);
   }
   @media (min-width: 40rem) {
-    @apply fixed m-0 w-max max-w-md rounded-2xl border-2 border-line;
-    box-shadow: 0 12px 32px rgb(20 20 60 / 0.22);
+    @apply fixed m-0 w-max max-w-md rounded-3xl;
+    box-shadow: var(--lift);
     &::backdrop {
       background: transparent;
     }
+  }
+}
+
+/* Kotak centang, sama seperti di pilihan ganda (Box di picker.tsx). */
+@utility checkbox {
+  @apply grid size-6 shrink-0 cursor-pointer appearance-none place-content-center rounded-lg border-2 border-outline bg-surface;
+  &::before {
+    content: '';
+    width: 0.8rem;
+    height: 0.8rem;
+    background: var(--on-face);
+    clip-path: polygon(12% 48%, 0 62%, 38% 98%, 100% 20%, 87% 7%, 37% 70%);
+    transform: scale(0);
+    transition: transform 120ms;
+  }
+  &:checked {
+    @apply border-primary bg-primary;
+    &::before { transform: scale(1); }
+  }
+  @media (forced-colors: active) {
+    appearance: auto;
+    &::before { content: none; }
   }
 }
 

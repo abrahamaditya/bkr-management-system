@@ -1,38 +1,50 @@
-import { Cake, MessageCircle, Pencil, Trash2 } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useSession } from '../auth/session'
-import { KidTrio, Scenery } from '../components/Art'
+import { KidTrio } from '../components/Art'
 import { Loaded, useToast } from '../components/data'
 import { Duties } from '../components/Duties'
 import { ListBar, ListCount, NoMatch, useList } from '../components/filter'
-import { BackButton, ErrorNote } from '../components/form'
+import { CalledName, Searched } from '../components/Highlight'
+import { ErrorNote, ProfileHead } from '../components/form'
+import { Blank, Frame } from '../components/Frame'
 import { Page } from '../components/Page'
-import { AddLink, Avatar, Button, keyStyle, Sheet } from '../components/ui'
+import { LinkRow, Rows } from '../components/rows'
+import { TeamPanel } from '../components/TeamPanel'
+import { TeamTags } from '../components/TeamTag'
+import { AddLink, Avatar, Button, Dismiss, keyStyle, QUIET, Sheet } from '../components/ui'
 import { branch } from '../config/current'
 import type { HelperDetail, HelperRecord } from '../data/api'
-import { useAction, useData } from '../data/provider'
-import { useHelper, useHelpers } from '../data/roster'
+import { useAction } from '../data/provider'
+import { useHelper, useHelperFaith, useHelpers } from '../data/roster'
 import { useReportPosts } from '../data/service-report'
-import { birthdaysThisMonth } from '../domain/helper'
-import { matchesSearch } from '../domain/kid'
-import { HELPER_SORTS, helperFields } from '../domain/lists'
-import { whatsappNumber } from '../domain/report'
-import { formatLongDate, formatMediumDate } from '../domain/time'
+import { calledAs, matchesHelper, membershipsOf } from '../domain/helper'
+import { baptismText, coolText, HELPER_SORTS, helperFields, komText, type TeamHelper } from '../domain/lists'
+import { dotted, formatLongDate, formatMediumDate } from '../domain/time'
 import { text } from '../text/id'
+import { AppointButton } from './ReportPostSheet'
 
-/** Pasukan dan tugas hanya dipakai untuk menyusun jadwal, jadi tidak ada di Arcadia. */
+/** Pasukan hanya dipakai untuk menyusun jadwal, jadi tidak ada di Arcadia. */
 const hasRoster = branch.features.serviceSchedule
-const NO_HELPERS: HelperRecord[] = []
 
 export function Helpers() {
-  const { today } = useData()
   const { role } = useSession()
   const query = useHelpers()
-  const all = query.data ?? NO_HELPERS
-  const birthdays = birthdaysThisMonth(all, today)
-  const fields = useMemo(() => helperFields(all, hasRoster), [all])
-  const tools = useList(all, { fields, sorts: HELPER_SORTS, match: matchesSearch })
+  const book = useReportPosts().data
+  const faith = useHelperFaith(hasRoster && role === 'superadmin').data
+  const all = useMemo<TeamHelper[]>(
+    () => (query.data ?? []).map((helper) => ({ ...helper, memberships: membershipsOf(helper, book), faith: faith?.find((item) => item.helperId === helper.id) })),
+    [query.data, book, faith],
+  )
+  // Setiap ibadah dengan pasukannya. Yang belum punya pasukan disebut dengan namanya sendiri (PB-7).
+  const places = useMemo(() => [...new Set([...(book?.services ?? []), ...(book?.posts ?? []).map((item) => item.service)])].map((service) => {
+    const team = book!.teams.find((item) => item.service === service)
+    return { service, team, name: team?.name ?? service }
+  }), [book])
+  const fields = useMemo(() => helperFields(all, hasRoster, role === 'superadmin' ? places.map((place) => place.name) : [], faith !== undefined), [all, places, role, faith])
+  const tools = useList(all, { fields, sorts: HELPER_SORTS, match: matchesHelper })
+  const chosen = places.filter((place) => tools.values.pasukan?.includes(place.name))
   return (
     <Page title={text.helpers.title} actions={role === 'superadmin' && <AddLink to="/pembina/baru" label={text.helpers.add} />}>
       <Loaded query={query}>
@@ -44,27 +56,18 @@ export function Helpers() {
             </div>
           ) : (
             <>
-              <ListBar tools={tools} count={text.helpers.count} search={text.helpers.searchLabel} quick={hasRoster ? 'pasukan' : 'status'} />
-              {birthdays.length > 0 && (
-                <section aria-label={text.helpers.birthdays(text.months[Number(today.slice(5, 7)) - 1]!)} className="mt-4 flex gap-3 rounded-2xl bg-warn-soft px-4 py-3 text-warn">
-                  <Cake size={24} strokeWidth={2.6} aria-hidden="true" className="shrink-0" />
-                  <div>
-                    <h2 className="text-lg leading-tight">{text.helpers.birthdays(text.months[Number(today.slice(5, 7)) - 1]!)}</h2>
-                    <ul>
-                      {birthdays.map((helper) => (
-                        <li key={helper.id} className="font-bold">{text.helpers.birthday(helper.name, Number(helper.birthDate!.slice(8)))}</li>
-                      ))}
-                    </ul>
-                  </div>
-                </section>
+              <ListBar tools={tools} count={text.helpers.count} search={text.helpers.searchLabel} quick={hasRoster ? 'pasukan' : undefined} />
+              {book && chosen.length > 0 && (
+                <div className="mt-6 grid items-start gap-4 lg:grid-cols-2">
+                  {chosen.map(({ service, team }) => (
+                    <TeamPanel key={service} service={service} team={team} posts={book.posts.filter((item) => item.service === service)}>
+                      {role === 'superadmin' && <AppointButton service={service} className={QUIET}>{text.reportPosts.setLeaders}</AppointButton>}
+                    </TeamPanel>
+                  ))}
+                </div>
               )}
               <ListCount tools={tools} count={text.helpers.count} />
-              {tools.shown.length === 0 && <NoMatch tools={tools}>{text.helpers.empty}</NoMatch>}
-              <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                {tools.shown.map((helper) => (
-                  <Row key={helper.id} helper={helper} />
-                ))}
-              </ul>
+              {tools.shown.length === 0 ? <NoMatch tools={tools}>{text.helpers.empty}</NoMatch> : <Rows columns={hasRoster ? [text.helpers.name, text.helpers.standing, text.helpers.teams] : undefined}><Searched query={tools.search}>{tools.shown.map((helper) => <Row key={helper.id} helper={helper} />)}</Searched></Rows>}
             </>
           )
         }
@@ -73,144 +76,123 @@ export function Helpers() {
   )
 }
 
-function Row({ helper }: { helper: HelperRecord }) {
-  const number = whatsappNumber(helper.mobile)
-  return (
-    <li className="card flex items-center gap-2 p-3">
-      <Link to={`/pembina/${helper.id}`} className="flex min-w-0 flex-1 items-center gap-3">
-        <Avatar id={helper.id} name={helper.name} />
-        <span className="min-w-0">
-          <span className="line-clamp-2 text-lg leading-tight font-extrabold">{helper.name}</span>
-          {hasRoster && (
-            <span className="line-clamp-2 leading-snug text-muted">{helper.duties.length > 0 ? helper.duties.join(', ') : text.helpers.noDuties}</span>
-          )}
-          {!helper.active && <span className="mt-1 inline-block rounded-full bg-line px-2.5 text-sm font-bold text-muted">{text.helpers.inactive}</span>}
-        </span>
-      </Link>
-      {number && <Chat number={number} name={helper.name} />}
-    </li>
-  )
-}
+/** Keterangan di kolom tengah. Di HP sebaris dengan pasukannya. */
+const FACT = 'mr-2.5 inline-block lg:mr-0 lg:block'
 
-const Chat = ({ number, name }: { number: string; name: string }) => (
-  <a
-    href={`https://wa.me/${number}`}
-    target="_blank"
-    rel="noopener noreferrer"
-    aria-label={text.followUp.chatFor(name)}
-    className="inline-flex size-12 shrink-0 items-center justify-center rounded-full bg-success-soft text-success"
+/** Status pelayanan (PB-8) dan status aktifnya. */
+const Status = ({ helper }: { helper: TeamHelper }) => (
+  <>
+    {helper.standing ? <span className={`${FACT} text-ink`}>{text.helpers.standings[helper.standing]}</span> : <span className="hidden lg:block">{text.profile.missing}</span>}
+    {!helper.active && <span className={`${FACT} font-bold`}>{text.helpers.inactive}</span>}
+  </>
+)
+
+const Row = ({ helper }: { helper: TeamHelper }) => (
+  <LinkRow
+    to={`/pembina/${helper.id}`}
+    lead={<Avatar id={helper.id} name={helper.name} />}
+    title={helper.name}
+    under={calledAs(helper) && <CalledName>{calledAs(helper)!}</CalledName>}
+    middle={hasRoster && <Status helper={helper} />}
   >
-    <MessageCircle size={24} strokeWidth={2.6} aria-hidden="true" />
-  </a>
+    {hasRoster ? (helper.memberships.length > 0 ? <TeamTags memberships={helper.memberships} /> : text.helpers.noTeam) : !helper.active && <span className="font-bold">{text.helpers.inactive}</span>}
+  </LinkRow>
 )
 
 export const MissingHelper = () => (
-  <div className="px-6 pt-20 text-center">
-    <h1 className="text-2xl">{text.helpers.notFound}</h1>
+  <Blank>
+    <h1 className="text-2xl leading-tight">{text.helpers.notFound}</h1>
     <Link to="/pembina" className="key mt-5" style={keyStyle('primary')}>{text.back}</Link>
-  </div>
+  </Blank>
 )
 
 export function HelperProfile() {
   const { helperId = '' } = useParams()
-  return <Loaded query={useHelper(helperId)}>{(detail) => (detail ? <Profile detail={detail} /> : <MissingHelper />)}</Loaded>
+  return <Loaded page query={useHelper(helperId)}>{(detail) => (detail ? <Profile detail={detail} /> : <MissingHelper />)}</Loaded>
 }
 
-function Profile({ detail: { helper, upcoming, leaves } }: { detail: HelperDetail }) {
+function Profile({ detail: { helper, faith, upcoming, leaves } }: { detail: HelperDetail }) {
   const { role } = useSession()
-  const number = whatsappNumber(helper.mobile)
-  const posts = useReportPosts().data?.posts.filter((item) => item.helperId === helper.id) ?? []
+  const memberships = membershipsOf(helper, useReportPosts().data)
   const rows: [string, string | null][] = [
+    [text.helpers.nickname, helper.nickname && text.account.kak(helper.nickname)],
     [text.profile.mobile, helper.mobile],
     [text.profile.birthDate, helper.birthDate && formatMediumDate(helper.birthDate)],
+    ...(hasRoster ? [[text.helpers.standing, helper.standing && text.helpers.standings[helper.standing]] as [string, string | null]] : []),
+    // PB-8
+    ...(hasRoster && role === 'superadmin'
+      ? ([[text.helpers.kom, komText(faith?.kom)], [text.helpers.baptism, baptismText(faith?.baptized)], [text.helpers.cool, coolText(faith?.cool)]] as [string, string | null][])
+      : []),
   ]
   return (
-    <div>
-      <header className="relative overflow-hidden bg-sky px-4 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-24 lg:px-8 lg:pt-6 lg:pb-28">
-        <Scenery kids={false} className="absolute inset-x-0 -bottom-6 h-36 w-full lg:h-48" />
-        <div className="relative mx-auto flex max-w-3xl items-center justify-between">
-          <BackButton fallback="/pembina" className="hover:bg-surface/40!" />
-          {role === 'superadmin' && (
-            <Link to={`/pembina/${helper.id}/ubah`} className="key text-base" style={keyStyle('plain')}>
-              <Pencil size={18} strokeWidth={3} aria-hidden="true" />
-              {text.edit}
-            </Link>
-          )}
-        </div>
-      </header>
-      <div className="relative mx-auto -mt-14 max-w-3xl px-4 lg:px-8">
-        <div className="flex flex-col items-center text-center">
-          <span className="rounded-full border-[6px] border-canvas"><Avatar id={helper.id} name={helper.name} size={112} /></span>
-          <h1 className="mt-1 text-3xl leading-tight">{helper.name}</h1>
-          {hasRoster && <p className="text-lg font-bold text-muted">{helper.teams.join(', ') || text.helpers.noTeam}</p>}
-          {!helper.active && <p className="mt-1 rounded-full bg-line px-4 py-1 font-bold text-muted">{text.helpers.inactive}</p>}
-          {number && (
-            <a href={`https://wa.me/${number}`} target="_blank" rel="noopener noreferrer" aria-label={text.followUp.chatFor(helper.name)} className="key mt-4" style={keyStyle('success')}>
-              <MessageCircle size={20} strokeWidth={2.6} aria-hidden="true" />
-              {text.followUp.chat}
-            </a>
-          )}
-        </div>
-        <div className="mt-6 grid gap-4">
+    <Frame
+      head={
+        <ProfileHead
+          fallback="/pembina"
+          edit={role === 'superadmin' ? `/pembina/${helper.id}/ubah` : null}
+          picture={<Avatar id={helper.id} name={helper.name} size={96} />}
+          name={helper.name}
+        >
+          {!helper.active && <p className="font-bold">{text.helpers.inactive}</p>}
+        </ProfileHead>
+      }
+    >
+      <div className={`grid gap-4 ${hasRoster ? 'lg:grid-cols-2 lg:items-start' : 'max-w-2xl'}`}>
+        {hasRoster && (
+          <section aria-label={text.helpers.upcoming} className="card p-5 sm:p-6">
+            <h2 className="text-lg">{text.helpers.upcoming}</h2>
+            {upcoming.length === 0 ? (
+              <p className="mt-1 text-muted">{text.helpers.noUpcoming}</p>
+            ) : (
+              <ol className="mt-5 grid gap-7">
+                {[...new Set(upcoming.map((item) => item.day))].map((day) => (
+                  <li key={day}>
+                    <h3 className="mb-3 leading-tight font-bold text-muted">{formatLongDate(day)}</h3>
+                    <Duties tasks={upcoming.filter((item) => item.day === day).map((item) => ({ ...item, name: item.task }))} heading="h4" />
+                  </li>
+                ))}
+              </ol>
+            )}
+            {leaves.length > 0 && (
+              <p className="mt-3 font-bold text-warn">
+                {text.helpers.leaves}: {leaves.map(formatMediumDate).join(', ')}
+              </p>
+            )}
+          </section>
+        )}
+        <div className="grid gap-4">
           {hasRoster && (
-            <section aria-label={text.helpers.upcoming} className="card p-5">
-              <h2 className="text-xl">{text.helpers.upcoming}</h2>
-              {upcoming.length === 0 ? (
-                <p className="mt-1 text-muted">{text.helpers.noUpcoming}</p>
+            <section aria-label={text.helpers.teams} className="card p-5 sm:p-6">
+              <h2 className="text-lg">{text.helpers.teams}</h2>
+              {memberships.length === 0 ? (
+                <p className="mt-1 font-bold text-warn">{text.helpers.noTeam}</p>
               ) : (
-                <ol className="mt-2 grid gap-4">
-                  {[...new Set(upcoming.map((item) => item.day))].map((day) => (
-                    <li key={day}>
-                      <h3 className="mb-1.5 leading-tight font-bold text-muted">{formatLongDate(day)}</h3>
-                      <Duties tasks={upcoming.filter((item) => item.day === day).map((item) => ({ ...item, name: item.task }))} heading="h4" />
+                <ul className="mt-4 grid gap-4">
+                  {memberships.map((item) => (
+                    <li key={item.team} className="grid gap-1.5">
+                      <TeamTags memberships={[item]} />
+                      {item.services.map(({ name, time }) => <span key={name} className="pl-3 text-[0.95rem] leading-snug text-muted">{text.helpers.teamAt(name, dotted(time))}</span>)}
                     </li>
-                  ))}
-                </ol>
-              )}
-              {leaves.length > 0 && (
-                <p className="mt-3 rounded-2xl bg-warn-soft px-4 py-3 font-bold text-warn">
-                  {text.helpers.leaves}: {leaves.map(formatMediumDate).join(', ')}
-                </p>
-              )}
-            </section>
-          )}
-          {hasRoster && (
-            <section aria-label={text.helpers.dutiesTitle} className="card p-5">
-              <h2 className="text-xl">{text.helpers.dutiesTitle}</h2>
-              {helper.duties.length === 0 ? (
-                <p className="mt-1 font-bold text-warn">{text.profile.missing}</p>
-              ) : (
-                <ul className="mt-3 flex flex-wrap gap-2">
-                  {helper.duties.map((duty) => (
-                    <li key={duty} className="rounded-full bg-primary-soft px-4 py-1.5 font-bold text-primary">{duty}</li>
                   ))}
                 </ul>
               )}
             </section>
           )}
-          {posts.length > 0 && (
-            <section aria-label={text.reportPosts.profile} className="card p-5">
-              <h2 className="text-xl">{text.reportPosts.profile}</h2>
-              <ul className="mt-1 divide-y-2 divide-line">
-                {posts.map(({ service, post }) => <li key={service} className="py-2.5 font-extrabold">{text.reportPosts.postIn(text.serviceReport.posts[post], service)}</li>)}
-              </ul>
-            </section>
-          )}
-          <section aria-label={text.helpers.bio} className="card p-5">
-            <h2 className="text-xl">{text.helpers.bio}</h2>
-            <dl className="mt-1 divide-y-2 divide-line">
+          <section aria-label={text.helpers.bio} className="card p-5 sm:p-6">
+            <h2 className="text-lg">{text.helpers.bio}</h2>
+            <dl className="mt-1 divide-y divide-line">
               {rows.map(([label, value]) => (
                 <div key={label} className="flex justify-between gap-6 py-2.5">
-                  <dt className="font-semibold text-muted">{label}</dt>
-                  <dd className={`text-right font-extrabold ${value ? '' : 'text-warn'}`}>{value ?? text.profile.missing}</dd>
+                  <dt className="text-muted">{label}</dt>
+                  <dd className={`text-right font-bold ${value ? '' : 'text-warn'}`}>{value ?? text.profile.missing}</dd>
                 </div>
               ))}
             </dl>
           </section>
         </div>
-        {role === 'superadmin' && <DeleteHelper helper={helper} />}
       </div>
-    </div>
+      {role === 'superadmin' && <DeleteHelper helper={helper} />}
+    </Frame>
   )
 }
 
@@ -244,7 +226,7 @@ function DeleteHelper({ helper }: { helper: HelperRecord }) {
             >
               {remove.isPending ? text.deleting : text.helpers.delete}
             </Button>
-            <Button tone="plain" onClick={() => { setOpen(false); remove.reset() }}>{text.cancel}</Button>
+            <Dismiss onClick={() => { setOpen(false); remove.reset() }}>{text.cancel}</Dismiss>
           </div>
         </Sheet>
       )}

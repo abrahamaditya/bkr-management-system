@@ -1,9 +1,11 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { createContext, use, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { use, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { serviceStatus } from '../domain/attendance'
 import { isKidId } from '../domain/kid'
+import { useCut } from '../lib/connection'
 import type { ErrorCode } from '../text/id'
 import { AppError, type Api, type KidSummary, type Method, type PresentKid, type Service, type ServiceAttendance } from './api'
+import { SenderContext } from './contexts'
 import { addUnsent, findUnsent, listUnsent, markUnsent, removeUnsent, useUnsent, type Unsent } from './outbox'
 import { useChangedList, useData, useKids, useNow } from './provider'
 
@@ -58,7 +60,7 @@ function createSender(api: Api, queries: QueryClient) {
     for (const watcher of watchers) watcher(entry, result)
   }
   const ask = (entry: Unsent) =>
-    api.record(entry.serviceId, entry.kidId, entry.method, Math.max(0, Math.floor((serverTime(queries) - Date.parse(entry.at)) / 1000)))
+    api.record(entry.serviceId, entry.kidId, entry.method, Math.max(0, Math.floor((serverTime(queries) - Date.parse(entry.at)) / 1000)), entry.late)
 
   async function change(serviceId: string, update: (present: PresentKid[]) => PresentKid[]) {
     // Jawaban lama yang masih di jalan tidak boleh menimpa perubahan ini.
@@ -81,7 +83,7 @@ function createSender(api: Api, queries: QueryClient) {
   }
   function refresh() {
     void queries.invalidateQueries({ queryKey: ['attendance'] })
-    for (const name of ['today', 'services', 'kids', 'kid', 'elsewhere']) void queries.invalidateQueries({ queryKey: [name], refetchType: 'none' })
+    for (const name of ['today', 'services', 'kids', 'kid', 'elsewhere', 'report', 'points-report', 'follow-up']) void queries.invalidateQueries({ queryKey: [name], refetchType: 'none' })
   }
 
   async function send(entry: Unsent): Promise<'next' | 'later' | 'stop'> {
@@ -166,8 +168,7 @@ function createSender(api: Api, queries: QueryClient) {
     },
   }
 }
-type Sender = ReturnType<typeof createSender>
-const SenderContext = createContext<Sender | null>(null)
+export type Sender = ReturnType<typeof createSender>
 export function useSender() {
   const sender = use(SenderContext)
   if (!sender) throw new Error('useSender dipakai di luar AttendanceProvider')
@@ -179,6 +180,10 @@ export function AttendanceProvider({ children }: { children: ReactNode }) {
   const { api } = useData()
   const queries = useQueryClient()
   const sender = useMemo(() => createSender(api, queries), [api, queries])
+  const cut = useCut()
+  useEffect(() => {
+    if (!cut) void sender.flush()
+  }, [cut, sender])
   useEffect(() => {
     const send = () => void sender.flush()
     const shown = () => {
@@ -256,9 +261,10 @@ export function useElsewhere(serviceId: string) {
 
 /**
  * Mencatat dan membatalkan absen di satu kegiatan. Hasil `record` langsung ada dari daftar di HP.
+ * late: absen susulan (AB-15).
  * `onAnswer` dipanggil saat database menjawab, termasuk kalau jawabannya berbeda.
  */
-export function useRecorder(serviceId: string, onAnswer: (kidId: string, result: AttendResult) => void) {
+export function useRecorder(serviceId: string, onAnswer: (kidId: string, result: AttendResult) => void, late = false) {
   const sender = useSender()
   const queries = useQueryClient()
   const running = useRef(new Set<string>())
@@ -291,7 +297,7 @@ export function useRecorder(serviceId: string, onAnswer: (kidId: string, result:
     if (running.current.has(kidId)) return null
     const kid = findKid(queries, kidId)
     if (!kid && !isKidId(kidId)) return { kind: 'unknown', code: null }
-    const entry: Unsent = { serviceId, kidId, method, at: new Date(serverTime(queries)).toISOString() }
+    const entry: Unsent = { serviceId, kidId, method, at: new Date(serverTime(queries)).toISOString(), ...(late && { late }) }
 
     const waiting = findUnsent(entry)
     if (kid && waiting && !waiting.refused) return { kind: 'already', kidId, name: kid.name, at: new Date(waiting.at) }

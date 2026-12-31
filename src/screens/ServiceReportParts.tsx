@@ -5,7 +5,7 @@ import { useSession } from '../auth/session'
 import { useToast } from '../components/data'
 import { ErrorNote } from '../components/form'
 import { SignatureImage, SignaturePad } from '../components/Signature'
-import { Button, Sheet } from '../components/ui'
+import { Button, Dismiss, Sheet } from '../components/ui'
 import type { ReportContent, ReportTask, ServiceReportDetail } from '../data/api'
 import { useAction } from '../data/provider'
 import { isReplaced, namesOf, servants, totalKids } from '../domain/service-report'
@@ -21,10 +21,10 @@ export const compareText = (total: number, present: number) =>
   total === present ? copy.same : (total > present ? copy.more : copy.fewer)(text.kids.count(present), Math.abs(total - present))
 
 export const Card = ({ title, note, children }: { title: string; note?: string; children: ReactNode }) => (
-  <section aria-label={title} className="card min-w-0 p-4 sm:p-5">
-    <h2 className="text-xl leading-tight">{title}</h2>
-    {note && <p className="leading-snug text-muted">{note}</p>}
-    <div className="mt-3">{children}</div>
+  <section aria-label={title} className="card min-w-0 p-5 sm:p-6">
+    <h2 className="text-lg leading-tight">{title}</h2>
+    {note && <p className="mt-1.5 text-[0.95rem] leading-snug text-muted">{note}</p>}
+    <div className="mt-4">{children}</div>
   </section>
 )
 
@@ -51,11 +51,11 @@ export function SignSheet({ report, content, before, onClose }: { report: Servic
       <p className="mt-1 text-lg leading-snug font-bold">{report.service.name}</p>
       <p className="leading-snug">{copy.signSummary(text.kids.count(totalKids(content)), content.companions ?? 0, servants(content).length)}</p>
       <div className="mt-4">
-        {drawing ? <SignaturePad onChange={setStrokes} /> : <SignatureImage strokes={report.signature!} name={name} className="w-full rounded-2xl border-2 border-line" />}
+        {drawing ? <SignaturePad onChange={setStrokes} /> : <SignatureImage strokes={report.signature!} name={name} className="w-full rounded-3xl border-2 border-line" />}
         {!drawing && <button type="button" onClick={() => setDrawing(true)} className="mt-1 min-h-11 font-bold text-primary">{copy.replace}</button>}
         <div role="alert">{checked && missing && <p className="mt-1.5 font-bold text-danger">{copy.drawMissing}</p>}</div>
       </div>
-      <p className="mt-2 text-center font-extrabold">{copy.signAs(text.account.kak(name), copy.posts[report.role!])}</p>
+      <p className="mt-2 text-center font-bold">{copy.signAs(text.account.kak(name), copy.posts[report.role!])}</p>
       <p className="mt-3 leading-snug text-muted">{copy.signBody}</p>
       <ErrorNote error={sign.error} className="mt-3" />
       <div className="mt-5 grid grid-cols-2 gap-3">
@@ -74,7 +74,7 @@ export function SignSheet({ report, content, before, onClose }: { report: Servic
         >
           {sign.isPending ? text.saving : copy.sign}
         </Button>
-        <Button tone="plain" onClick={onClose}>{text.cancel}</Button>
+        <Dismiss onClick={onClose}>{text.cancel}</Dismiss>
       </div>
     </Sheet>
   )
@@ -108,17 +108,18 @@ export function AdjustSheet({ report, onClose }: { report: ServiceReportDetail; 
           <textarea
             rows={3}
             maxLength={500}
+            placeholder={text.examples.adjust}
             aria-invalid={error !== null}
             value={note}
             onChange={(event) => setNote(event.target.value)}
-            className="w-full rounded-2xl border-2 border-line bg-surface px-4 py-3 text-lg font-semibold aria-invalid:border-danger"
+            className="w-full rounded-[1.25rem] border-2 border-outline bg-field px-4 py-3 text-lg font-semibold aria-invalid:border-danger"
           />
         </label>
         <div role="alert">{error && <p className="font-bold text-danger">{error}</p>}</div>
         <ErrorNote error={adjust.error} className="mt-3" />
         <div className="mt-5 grid grid-cols-2 gap-3">
           <Button type="submit" tone={signed ? 'danger' : 'primary'} disabled={adjust.isPending}>{adjust.isPending ? text.saving : signed ? copy.open : copy.adjustSend}</Button>
-          <Button tone="plain" onClick={onClose}>{text.cancel}</Button>
+          <Dismiss onClick={onClose}>{text.cancel}</Dismiss>
         </div>
       </form>
     </Sheet>

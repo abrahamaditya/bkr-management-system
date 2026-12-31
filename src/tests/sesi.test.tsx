@@ -14,7 +14,7 @@ beforeEach(async () => {
 const setBranch = (name: string) => server.query('update public.app_settings set branch = $1', [name])
 const askedRole = () => server.calls.some((call) => call.includes('/rpc/my_account'))
 
-const today = () => screen.findByRole('heading', { name: 'Halo, Kak Aurel!' })
+const today = () => screen.findByRole('heading', { name: 'Shalom, Kak Aurel!' })
 
 it('permintaan yang tidak dijawab dihentikan setelah 20 detik, supaya layarnya tidak menunggu selamanya', async () => {
   const limit = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => AbortSignal.abort())
@@ -56,18 +56,18 @@ describe('Sesudah masuk', () => {
     localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), expires_at: 1 }))
     server.online = false
     server.open()
-    expect(screen.getByRole('heading', { name: 'Halo, Kak Aurel!' })).toBeInTheDocument()
-    expect(screen.getAllByRole('heading', { level: 3 }).length).toBeGreaterThan(2)
+    expect(screen.getByRole('heading', { name: 'Shalom, Kak Aurel!' })).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 4 }).length).toBeGreaterThan(2)
   })
   it('saat internet putus, data terakhir tampil dengan jamnya', async () => {
     server.online = false
     server.open()
-    expect(await screen.findByText('Tidak tersambung. Ini data pukul 09.20.', {}, { timeout: 4000 })).toBeInTheDocument()
-    expect(screen.getAllByRole('heading', { level: 3 }).length).toBeGreaterThan(2)
+    expect(await screen.findByText('Tidak bisa tersambung. Ini data pukul 09.20.', {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 4 }).length).toBeGreaterThan(2)
   })
   it('akses yang dicabut saat aplikasi terbuka mengembalikan ke halaman masuk', async () => {
     server.open('/anak/baru')
-    await userEvent.type(await screen.findByLabelText('Nama lengkap'), 'Contoh')
+    await userEvent.type(await screen.findByLabelText('Nama Lengkap'), 'Contoh')
     await waitFor(() => expect(askedRole()).toBe(true))
     await server.query("update public.profiles set status = 'nonaktif' where role = 'pembina'")
     await userEvent.click(screen.getByRole('button', { name: 'Simpan' }))
@@ -88,7 +88,7 @@ describe('Sesudah masuk', () => {
   it('keluar saat sinyal lambat tidak membuka aplikasi lagi', async () => {
     let release = () => {}
     server.hold = { match: '/rpc/my_account', until: new Promise((resolve) => (release = resolve)) }
-    server.open('/laporan')
+    server.open('/rekap')
     await waitFor(() => expect(askedRole()).toBe(true))
     await userEvent.click(screen.getByRole('button', { name: 'Keluar' }))
     expect(await screen.findByRole('button', { name: 'Masuk dengan Google' })).toBeInTheDocument()
@@ -98,7 +98,7 @@ describe('Sesudah masuk', () => {
     expect(localStorage).toHaveLength(0)
   })
   it('keluar hanya di HP ini', async () => {
-    server.open('/laporan')
+    server.open('/rekap')
     await userEvent.click(await screen.findByRole('button', { name: 'Keluar' }))
     expect(await screen.findByRole('button', { name: 'Masuk dengan Google' })).toBeInTheDocument()
     expect(server.calls).toContain('POST /auth/v1/logout?scope=local')

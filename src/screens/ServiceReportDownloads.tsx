@@ -60,14 +60,13 @@ export function ReportDownloads({ report }: { report: ServiceReportDetail }) {
         {copy.sheet.download}
       </Button>
       {open && (
-        <Sheet title={copy.download} onClose={() => setOpen(false)}>
+        <Sheet title={copy.download} cross onClose={() => setOpen(false)}>
           <div className="mt-4 grid gap-4">
             <div>
               <Button tone="plain" className="w-full" disabled={make.isPending} onClick={() => make.mutate('service')}>
                 <FileText size={22} aria-hidden="true" />
                 {busy === 'service' ? copy.making : copy.sheet.service}
               </Button>
-              <p className="mt-1.5 leading-snug text-muted">{copy.sheet.aboutService(service.name)}</p>
             </div>
             {role === 'superadmin' && (
               <div>
@@ -75,7 +74,7 @@ export function ReportDownloads({ report }: { report: ServiceReportDetail }) {
                   <FileText size={22} aria-hidden="true" />
                   {busy === 'offering' ? copy.making : copy.sheet.offeringShort}
                 </Button>
-                <p className="mt-1.5 leading-snug text-muted">{copy.sheet.aboutOffering(formatLongDate(service.date))}</p>
+                <p className="mt-1.5 text-center text-[0.95rem] leading-snug text-muted">{copy.sheet.aboutOffering(formatLongDate(service.date))}</p>
               </div>
             )}
           </div>

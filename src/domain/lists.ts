@@ -1,5 +1,6 @@
 // Filter dan urutan yang dipakai lebih dari satu daftar.
-import type { Account, CardBatch, CardPayment, CardReason, FlockHelper, FlockKid, FollowUpKid, HelperRecord, KidSummary, MissingColumn, PaidReason, ReportStatus, Service, ServiceReportRow, Shepherd, ShepherdChange, WaitingCard } from '../data/api'
+import type { Account, CardBatch, CardPayment, CardReason, FlockHelper, FlockKid, FollowUpKid, HelperFaith, HelperRecord, KidSummary, MissingColumn, PaidReason, ReportStatus, Service, ServiceReportRow, Shepherd, ShepherdChange, WaitingCard } from '../data/api'
+import { branch } from '../config/current'
 import type { ListedKid } from '../data/attendance'
 import { completenessText, monthTitle, staffName, text } from '../text/id'
 import { AGE_RANGES, ageOn, ageRangeOf } from './age'
@@ -10,6 +11,7 @@ import { GEMAR_POINTS, type Gemar } from './points'
 import { attendancePercent, whatsappNumber } from './report'
 import type { RosterCell } from './roster'
 import { dotted, formatLongDate, formatShortDate, jakartaDate } from './time'
+import { byTeam, COOLS, KOMS, NOT_YET, STANDINGS, type Membership } from './helper'
 
 const copy = text.filter.fields
 type Born = { birthDate: string | null }
@@ -52,9 +54,10 @@ export function shepherdField<T extends { id: string }>(pairs: Shepherd[]): Filt
     ...helpers.map(([id, name]) => [id, name, (kid: T) => of.get(kid.id) === id] as const),
   ], copy.anyShepherd)
 }
-/** Pilihan dari isi datanya sendiri, jadi tidak ada pilihan yang selalu kosong. */
-export const valuesField = <T>(key: string, label: string, items: T[], of: (item: T) => string[], menu?: string, none?: string): FilterField<T> => {
-  const values = [...new Set(items.flatMap(of))].sort((a, b) => a.localeCompare(b, 'id', { numeric: true }))
+/** Pilihan dari isi datanya sendiri, jadi tidak ada pilihan yang selalu kosong. always: yang tetap ditawarkan walaupun kosong. */
+const natural = (a: string, b: string) => a.localeCompare(b, 'id', { numeric: true })
+export const valuesField = <T>(key: string, label: string, items: T[], of: (item: T) => string[], menu?: string, none?: string, order = natural, always: string[] = []): FilterField<T> => {
+  const values = [...new Set([...items.flatMap(of), ...always])].sort(order)
   return oneOf<T>(key, label, [
     ...values.map((value) => [value, value, (item: T) => of(item).includes(value)] as const),
     ...(none && items.some((item) => of(item).length === 0) ? [[NONE, none, (item: T) => of(item).length === 0] as const] : []),
@@ -63,12 +66,31 @@ export const valuesField = <T>(key: string, label: string, items: T[], of: (item
 
 export const MISSING: MissingColumn[] = ['birth_date', 'parent_name', 'mobile', 'school', 'address']
 
+/** Status kartu, kelengkapan (AN-14), dan kolom yang kosong (AN-16). of: data anaknya, kosong kalau sudah dihapus. */
+const recordFields = <T>(of: (item: T) => KidSummary | undefined) => {
+  const on = (test: (kid: KidSummary) => boolean) => (item: T) => {
+    const kid = of(item)
+    return kid !== undefined && test(kid)
+  }
+  return {
+    card: oneOf<T>('kartu', text.kids.card, CARD_FILTERS.map((id) => [id, text.kids.cards[id], on((kid) => cardStatus(kid) === id)] as const)),
+    completeness: oneOf<T>('data', copy.completeness, (['lengkap', 'cukup', 'kurang'] as const).map((id) => [id, completenessText[id], on((kid) => kid.completeness === id)] as const)),
+    missing: oneOf<T>(NONE, copy.missing, MISSING.map((column) => [column, copy.columns[column], on((kid) => kid.missing.includes(column))] as const)),
+  }
+}
+
 /** AN-10 sampai AN-12, dan AN-16. */
 export function kidFields(today: string, has: { groups: boolean; points: boolean; cards: boolean }, pairs: Shepherd[] | null): FilterField<KidSummary>[] {
+  const { card, completeness, missing } = recordFields<KidSummary>((kid) => kid)
   return [
     ageField(today),
     exactAgeField(today),
     birthMonthField(),
+    // AN-18
+    oneOf<KidSummary>('status', text.kids.status, [
+      ['tetap', text.kids.regular, (kid) => !kid.oneTime],
+      ['sekali', text.kids.oneTime, (kid) => kid.oneTime],
+    ]),
     ...(has.groups ? [groupField<KidSummary>()] : []),
     ...(has.points
       ? [
@@ -86,10 +108,10 @@ export function kidFields(today: string, has: { groups: boolean; points: boolean
       ['tidak', copy.everNo, (kid) => kid.last === null],
     ]),
     lastField(),
-    ...(has.cards ? [oneOf<KidSummary>('kartu', text.kids.card, CARD_FILTERS.map((id) => [id, text.kids.cards[id], (kid: KidSummary) => cardStatus(kid) === id] as const))] : []),
+    ...(has.cards ? [card] : []),
     ...(pairs ? [shepherdField<KidSummary>(pairs)] : []),
-    ...(has.cards ? [oneOf<KidSummary>('data', copy.completeness, (['lengkap', 'cukup', 'kurang'] as const).map((id) => [id, completenessText[id], (kid: KidSummary) => kid.completeness === id] as const))] : []),
-    oneOf<KidSummary>(NONE, copy.missing, MISSING.map((column) => [column, copy.columns[column], (kid: KidSummary) => kid.missing.includes(column)] as const)),
+    ...(has.cards ? [completeness] : []),
+    missing,
     { key: 'terdaftar', label: copy.registered, kind: 'date', of: (kid) => kid.registered },
   ]
 }
@@ -153,13 +175,18 @@ export function serviceFields(services: TimedService[]): FilterField<TimedServic
     { key: 'tanggal', label: copy.date, kind: 'date', of: (service) => service.date, future: true },
     ...(days.length > 1 ? [oneOf<TimedService>('hari', copy.day, days.map((day) => [day.toLowerCase(), day, (service: TimedService) => weekday(service.date) === day] as const))] : []),
     hourField<TimedService>(copy.hour, (service) => service.time),
-    { key: 'hadir', label: copy.present, kind: 'number', unit: 'anak', of: (service) => (service.status === 'upcoming' ? null : service.present) },
+    { key: 'hadir', label: copy.present, kind: 'number', unit: 'anak', of: (service) => (service.status === 'upcoming' || (service.incomplete && service.present === 0) ? null : service.present) },
+    // KG-11
+    ...(branch.features.incompleteAttendance ? [oneOf<TimedService>('kehadiran', copy.attendance, [
+      ['lengkap', copy.complete, (service: TimedService) => service.status === 'ended' && !service.incomplete],
+      ['tidak-lengkap', copy.incomplete, (service: TimedService) => service.incomplete],
+    ] as const)] : []),
     ...(services.some((service) => reportStatusOf(service)) ? [oneOf<TimedService>('laporan', text.serviceReport.filter, REPORT_STATUSES.map((id) => [id, text.serviceReport.status[id], (service: TimedService) => reportStatusOf(service) === id] as const))] : []),
   ]
 }
 const byStart = (a: Service, b: Service) => a.time.localeCompare(b.time) || byName(a, b)
-/** Yang belum mulai tidak punya jumlah hadir, jadi selalu di bawah. */
-const presentOf = (service: TimedService) => (service.status === 'upcoming' ? null : service.present)
+/** Yang belum mulai atau kehadirannya tidak lengkap tidak bisa dibandingkan, jadi selalu di bawah. */
+const presentOf = (service: TimedService) => (service.status === 'upcoming' || service.incomplete ? null : service.present)
 export const SERVICE_SORTS: SortOption<TimedService>[] = [
   { id: 'terbaru', label: text.filter.sorts.newest, compare: (a, b) => b.date.localeCompare(a.date) || byStart(a, b) },
   { id: 'terlama', label: text.filter.sorts.oldestDate, compare: (a, b) => a.date.localeCompare(b.date) || byStart(a, b) },
@@ -195,23 +222,57 @@ export const FLOCK_SORTS: SortOption<FlockHelper>[] = [
 /** Hanya ada kalau memang ada yang tidak aktif. */
 const activeField = <T extends { active: boolean }>(items: T[]): FilterField<T>[] =>
   items.some((item) => !item.active)
-    ? [oneOf<T>('status', copy.status, [['aktif', text.helpers.active, (item) => item.active], ['tidak-aktif', text.helpers.inactive, (item) => !item.active]])]
+    ? [oneOf<T>('status', copy.status, [['aktif', text.helpers.activeChoice, (item) => item.active], ['tidak-aktif', text.helpers.inactive, (item) => !item.active]])]
     : []
 
-export function helperFields(helpers: HelperRecord[], hasRoster: boolean): FilterField<HelperRecord>[] {
+/** Data pembina dengan pasukan dan jabatannya (PB-7). */
+export type TeamHelper = HelperRecord & { memberships: Membership[]; faith?: HelperFaith | null }
+const POSTS = ['koordinator', 'wakil', 'penggerak'] as const
+
+/** places: semua pasukan dan ibadah yang belum punya pasukan, supaya koordinatornya bisa diatur walaupun belum ada anggotanya. */
+/** PB-8: nilai yang tersimpan menjadi tulisan di layar. */
+export const komText = (kom: string | null | undefined) => (kom === NOT_YET ? text.helpers.noKom : (kom ?? null))
+export const coolText = (cool: string | null | undefined) => (cool === NOT_YET ? text.helpers.noCool : (cool ?? null))
+export const baptismText = (baptized: boolean | null | undefined) => (baptized == null ? null : baptized ? text.helpers.baptized : text.helpers.notBaptized)
+const listed = (value: string | null) => (value ? [value] : [])
+/** Urutannya sama dengan pilihan di form. Yang tidak ada di sana ditaruh di belakang. */
+const inOrder = (names: string[]) => {
+  const place = (name: string) => (names.includes(name) ? names.indexOf(name) : names.length)
+  return (a: string, b: string) => place(a) - place(b) || natural(a, b)
+}
+
+export function helperFields(helpers: TeamHelper[], hasRoster: boolean, places: string[] = [], hasFaith = false): FilterField<TeamHelper>[] {
   return [
     ...(hasRoster
       ? [
-          valuesField('pasukan', text.helpers.teams, helpers, (helper) => helper.teams, undefined, text.helpers.noTeam),
-          valuesField('tugas', text.helpers.dutiesTitle, helpers, (helper) => helper.duties, undefined, text.helpers.noDuties),
+          valuesField('pasukan', text.helpers.teams, helpers, (helper) => helper.memberships.map((item) => item.team), undefined, text.helpers.noTeam, byTeam, places),
+          oneOf<TeamHelper>('jabatan', text.helpers.post, [
+            ...POSTS.map((post) => [post, text.serviceReport.posts[post], (helper: TeamHelper) => helper.memberships.some((item) => item.post === post)] as const),
+            ['anggota', text.helpers.member, (helper) => helper.memberships.some((item) => item.post === null)],
+          ]),
+          oneOf<TeamHelper>('pelayanan', text.helpers.standing, [
+            ...STANDINGS.map((id) => [id, text.helpers.standings[id], (helper: TeamHelper) => helper.standing === id] as const),
+            [NONE, text.profile.missing, (helper) => helper.standing === null],
+          ]),
+        ]
+      : []),
+    ...(hasFaith
+      ? [
+          valuesField('kom', text.helpers.kom, helpers, (helper) => listed(komText(helper.faith?.kom)), undefined, text.profile.missing, inOrder([text.helpers.noKom, ...KOMS])),
+          valuesField('baptisan', text.helpers.baptism, helpers, (helper) => listed(baptismText(helper.faith?.baptized)), undefined, text.profile.missing, inOrder([text.helpers.baptized])),
+          valuesField('cool', text.helpers.cool, helpers, (helper) => listed(coolText(helper.faith?.cool)), undefined, text.profile.missing, inOrder([text.helpers.noCool, ...COOLS])),
         ]
       : []),
     ...activeField(helpers),
-    birthMonthField<HelperRecord>(copy.birthday),
-    mobileField<HelperRecord>(copy.helperMobile),
+    birthMonthField<TeamHelper>(copy.birthday),
+    oneOf<TeamHelper>('panggilan', text.helpers.nickname, [
+      ['ada', text.helpers.hasNickname, (helper) => helper.nickname !== null],
+      [NONE, text.profile.missing, (helper) => helper.nickname === null],
+    ]),
+    mobileField<TeamHelper>(copy.helperMobile),
   ]
 }
-export const HELPER_SORTS = [nameSort<HelperRecord>(), ...ageSorts<HelperRecord>()]
+export const HELPER_SORTS = [nameSort<TeamHelper>(), ...ageSorts<TeamHelper>()]
 
 export type NamedAccount = Account & { name: string }
 export const ACCOUNT_FIELDS: FilterField<NamedAccount>[] = [
@@ -229,6 +290,23 @@ export const ACCOUNT_SORTS: SortOption<NamedAccount>[] = [
 export const PAID_REASONS = ['hilang', 'rusak'] as const satisfies PaidReason[]
 export const CARD_REASONS = [...PAID_REASONS, 'salah_nama'] as const satisfies CardReason[]
 /** KR-5 */
+/** Yang harus dibereskan dulu sebelum anaknya masuk batch. Umur didahulukan, karena yang lain tidak mengubahnya. */
+export const blockedBy = (kid: Pick<WaitingCard, 'days' | 'old' | 'allowed'>, minDays: number) =>
+  kid.old && !kid.allowed ? 'umur' : kid.days < minDays ? 'hadir' : 'data'
+export const columnNames = (missing: MissingColumn[]) => missing.map((column) => copy.columns[column])
+
+/** KR-5: anak yang belum masuk batch, menurut yang belum terpenuhi. */
+export const notYetFields = (today: string, minDays: number, ageLimit: number): FilterField<WaitingCard>[] => [
+  oneOf<WaitingCard>('alasan', copy.notInBatch, [
+    ['data', text.cards.why.data, (kid) => blockedBy(kid, minDays) === 'data'],
+    ['hadir', text.cards.why.hadir(minDays), (kid) => blockedBy(kid, minDays) === 'hadir'],
+    ['umur', text.cards.why.umur(ageLimit), (kid) => blockedBy(kid, minDays) === 'umur'],
+  ]),
+  { key: 'hadir', label: copy.recent, kind: 'number', unit: 'kali', of: (kid) => kid.days },
+  ageField<WaitingCard>(today),
+  exactAgeField<WaitingCard>(today),
+  oneOf<WaitingCard>(NONE, copy.missing, MISSING.filter((column) => column !== 'school').map((column) => [column, copy.columns[column], (kid: WaitingCard) => kid.missing.includes(column)] as const)),
+]
 export const waitingFields = (today: string): FilterField<WaitingCard>[] => [
   oneOf<WaitingCard>('jenis', copy.reason, [
     ['pertama', text.cards.filters.pertama, (kid) => kid.reason === null],
@@ -243,12 +321,15 @@ export const waitingFields = (today: string): FilterField<WaitingCard>[] => [
   ]),
   { key: 'tanggal-bayar', label: copy.paidOn, kind: 'date', of: (kid) => kid.paidOn },
 ]
+const mostDays: SortOption<WaitingCard> = { id: 'hadir', label: text.filter.sorts.most, compare: byValue<WaitingCard>((kid) => kid.days, 'turun', byName) }
 export const WAITING_SORTS: SortOption<WaitingCard>[] = [
   nameSort(),
-  { id: 'hadir', label: text.filter.sorts.most, compare: byValue<WaitingCard>((kid) => kid.days, 'turun', byName) },
+  mostDays,
   { id: 'hadir-sedikit', label: text.filter.sorts.least, compare: byValue<WaitingCard>((kid) => kid.days, 'naik', byName) },
   ...ageSorts<WaitingCard>(),
 ]
+/** Yang paling sering hadir di atas, karena paling dekat ke batch berikutnya. */
+export const NOT_YET_SORTS = [mostDays, ...WAITING_SORTS.filter((sort) => sort !== mostDays)]
 
 type BatchKid = CardBatch['kids'][number]
 /** KR-2 dan KR-6. Selama batch masih dicetak, belum ada kartu yang bisa diambil. */
@@ -316,12 +397,19 @@ export const absentFields = (today: string, groups: boolean, visits: ReadonlyMap
   ...attendFields(today, groups),
 ]
 export const ABSENT_SORTS = [nameSort<KidSummary>(), lastSort<KidSummary>(), ...ageSorts<KidSummary>()]
-export const presentFields = (today: string, has: { groups: boolean; scan: boolean }): FilterField<ListedKid>[] => [
-  ...(has.groups ? [groupField<ListedKid>()] : []),
-  ageField<ListedKid>(today),
-  exactAgeField<ListedKid>(today),
-  ...(has.scan ? [oneOf<ListedKid>('cara', copy.byMethod, (['Scan QR', 'Manual'] as const).map((id) => [id, copy.methods[id], (kid: ListedKid) => kid.method === id] as const))] : []),
-]
+/** kids: data anaknya, untuk menyaring yang diingatkan di AB-13 dan AB-14. */
+export function presentFields(today: string, has: { groups: boolean; scan: boolean; cards: boolean }, kids: ReadonlyMap<string, KidSummary>): FilterField<ListedKid>[] {
+  const { card, completeness, missing } = recordFields<ListedKid>((item) => kids.get(item.kidId))
+  return [
+    ...(has.groups ? [groupField<ListedKid>()] : []),
+    ageField<ListedKid>(today),
+    exactAgeField<ListedKid>(today),
+    ...(has.scan ? [oneOf<ListedKid>('cara', copy.byMethod, (['Scan QR', 'Manual'] as const).map((id) => [id, copy.methods[id], (kid: ListedKid) => kid.method === id] as const))] : []),
+    completeness,
+    missing,
+    ...(has.cards ? [card] : []),
+  ]
+}
 export const PRESENT_SORTS: SortOption<ListedKid>[] = [
   { id: 'terbaru', label: text.filter.sorts.latest, compare: byValue<ListedKid>((kid) => kid.attendedAt, 'turun', byName) },
   nameSort(),
@@ -331,7 +419,10 @@ export const PRESENT_SORTS: SortOption<ListedKid>[] = [
 /** Jadwal pelayanan sebulan. Kuncinya berbeda dari bulan, tanggal, dan ibadah yang sudah dipakai di alamat halamannya. */
 export function rosterFields(cells: RosterCell[]): FilterField<RosterCell>[] {
   const days = [...new Map(cells.map(({ day }) => [day.day, day])).values()]
-  const services = [...new Map(cells.map(({ block }) => [`${block.time} ${block.name}`, block])).entries()].sort(([a], [b]) => a.localeCompare(b, 'id'))
+  // Satu ibadah satu pilihan, walaupun jamnya berbeda di tanggal tertentu.
+  const hours = new Map<string, Set<string>>()
+  for (const { block } of cells) hours.set(block.name, (hours.get(block.name) ?? new Set()).add(block.time))
+  const services = [...hours].map(([name, times]) => [name, [...times].sort()] as const).sort(([a, [x]], [b, [y]]) => x!.localeCompare(y!) || a.localeCompare(b, 'id'))
   const sections = [...new Set(cells.map(({ row }) => row.section))]
   return [
     oneOf<RosterCell>('keadaan', copy.cell, [
@@ -341,7 +432,7 @@ export function rosterFields(cells: RosterCell[]): FilterField<RosterCell>[] {
     ]),
     valuesField<RosterCell>('kakak', copy.helper, cells, ({ items }) => items.map((item) => item.name), copy.anyHelper),
     oneOf<RosterCell>('hari', copy.date, days.map((day) => [day.day, formatShortDate(day.day), (cell: RosterCell) => cell.day.day === day.day] as const)),
-    oneOf<RosterCell>('layanan', copy.worship, services.map(([id, block]) => [id, `${block.name}, ${dotted(block.time)}`, (cell: RosterCell) => `${cell.block.time} ${cell.block.name}` === id] as const), copy.anyWorship),
+    oneOf<RosterCell>('layanan', copy.worship, services.map(([name, [time, ...others]]) => [name, others.length > 0 ? name : `${name}, ${dotted(time!)}`, (cell: RosterCell) => cell.block.name === name] as const), copy.anyWorship),
     oneOf<RosterCell>('bagian', copy.section, sections.map((name) => [name, name, (cell: RosterCell) => cell.row.section === name] as const)),
   ]
 }

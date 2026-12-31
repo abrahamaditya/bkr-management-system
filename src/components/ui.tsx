@@ -1,15 +1,15 @@
-import { Plus, X, type LucideIcon } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 import { useEffect, useRef, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { TINTS, type Tint } from '../config/menu'
+import { TINTS } from '../config/menu'
 import { usesRealCopy, usesSampleData } from '../lib/supabase'
 import { text } from '../text/id'
 
 const KEYS = {
-  primary: { '--key-face': 'var(--primary)', '--key-edge': 'var(--primary-edge)' },
+  primary: { '--key-face': 'var(--primary-face)', '--key-edge': 'var(--primary-edge)', '--key-text': 'var(--on-primary)' },
   danger: { '--key-face': 'var(--danger)', '--key-edge': 'var(--danger-edge)' },
   success: { '--key-face': 'var(--success)', '--key-edge': 'var(--success-edge)' },
-  plain: { '--key-face': 'var(--surface)', '--key-edge': 'var(--edge)', '--key-text': 'var(--ink)' },
+  plain: { '--key-face': 'var(--field)', '--key-edge': 'var(--outline)', '--key-line': 'var(--outline)', '--key-text': 'var(--ink)' },
 } as const
 
 export const keyStyle = (tone: keyof typeof KEYS) => KEYS[tone] as CSSProperties
@@ -20,9 +20,26 @@ export function Button({
   style,
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: keyof typeof KEYS }) {
-  const outline = tone === 'plain' ? 'ring-2 ring-inset ring-line' : ''
-  return <button type="button" {...props} className={`key ${outline} ${className}`} style={{ ...keyStyle(tone), ...style }} />
+  return <button type="button" {...props} className={`key ${className}`} style={{ ...keyStyle(tone), ...style }} />
 }
+
+/** Batal, Tutup, dan jawaban "tidak": menutup dialog tanpa mengubah apa pun. */
+export const Dismiss = ({ className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement>) => <button type="button" {...props} className={`key-bare ${className}`} />
+
+/** Tombol kecil untuk hal yang bukan tindakan utama halaman itu. */
+export const QUIET = 'key-small'
+/** Kembali, dan panah untuk berpindah bulan. */
+export const ROUND = 'inline-flex size-11 shrink-0 items-center justify-center rounded-full border-2 border-outline bg-field text-ink hover:bg-canvas disabled:opacity-40'
+
+/**
+ * Pilihan rata, misalnya tanggal, ibadah, atau jawaban. Selalu putih dan bergaris tepi, juga yang terpilih:
+ * latar berwarna hanya untuk isi halaman, supaya keduanya tidak tertukar.
+ */
+export const choiceLook = (active: boolean) => `border-2 bg-field transition-colors ${active ? 'border-primary text-primary ring-1 ring-primary' : 'border-outline text-ink hover:bg-canvas'}`
+export const filterLook = (active: boolean) => `border-2 bg-field transition-colors ${active ? 'border-filter text-filter ring-1 ring-filter' : 'border-outline text-ink hover:bg-canvas'}`
+
+export const TRACK = 'bg-track p-1.5'
+export const tabLook = (active: boolean) => `font-bold transition-colors ${active ? 'bg-raised text-ink shadow-[0_1px_4px_rgb(20_22_70/0.22)]' : 'text-muted hover:text-ink'}`
 
 /** Tombol tambah di kepala halaman. Di HP hanya tandanya yang tampil. */
 export const AddLink = ({ to, label }: { to: string; label: string }) => (
@@ -34,7 +51,8 @@ export const AddLink = ({ to, label }: { to: string; label: string }) => (
 
 const AVATAR = Object.values(TINTS)
 
-export function Avatar({ id, name, size = 48 }: { id: string; name: string; size?: number }) {
+/** Inisial kakak atau anak. Warnanya dihitung dari ID, jadi orang yang sama selalu tampil sama. */
+export function Avatar({ id, name, size = 48, className = '' }: { id: string; name: string; size?: number; className?: string }) {
   const hash = [...id].reduce((sum, char) => sum + char.charCodeAt(0), 0)
   const [background, color] = AVATAR[hash % AVATAR.length]!
   const initials = name
@@ -45,7 +63,7 @@ export function Avatar({ id, name, size = 48 }: { id: string; name: string; size
   return (
     <span
       aria-hidden="true"
-      className="inline-flex shrink-0 items-center justify-center rounded-full font-display font-bold"
+      className={`inline-flex shrink-0 items-center justify-center rounded-full font-display leading-none font-bold ${className}`}
       style={{ width: size, height: size, background, color, fontSize: size * 0.4 }}
     >
       {initials}
@@ -53,31 +71,25 @@ export function Avatar({ id, name, size = 48 }: { id: string; name: string; size
   )
 }
 
-export const TintedIcon = ({ icon: Icon, tint, size = 44 }: { icon: LucideIcon; tint: Tint; size?: number }) => (
-  <span
-    aria-hidden="true"
-    className="inline-flex shrink-0 items-center justify-center rounded-2xl"
-    style={{ width: size, height: size, background: TINTS[tint][0], color: TINTS[tint][1] }}
-  >
-    <Icon size={size * 0.54} strokeWidth={2.6} />
-  </span>
+/** AN-18: tanda di samping data anak. Anak tetap tidak diberi tanda. */
+export const OneTimeTag = () => (
+  <span className="inline-block rounded-full px-2.5 py-0.5 text-sm leading-snug font-bold whitespace-nowrap" style={{ background: TINTS.cyan[0], color: TINTS.cyan[1] }}>{text.kids.oneTime}</span>
 )
 
-export const CountBadge = ({ count, className = '' }: { count: number; className?: string }) =>
+export const CountBadge = ({ count, filter = false, className = '' }: { count: number; filter?: boolean; className?: string }) =>
   count > 0 && (
-    <span className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-xs font-extrabold text-on-face ${className}`}>{count}</span>
+    <span className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-bold text-on-face ${filter ? 'bg-filter' : 'bg-danger'} ${className}`}>{count}</span>
   )
 
-export function Chip({ active, wrap = false, label, onClick, children }: { active: boolean; wrap?: boolean; label?: string; onClick: () => void; children: ReactNode }) {
+/** filter: menyaring daftar. Tanpa itu, sebuah pilihan. */
+export function Chip({ active, filter = false, wrap = false, label, onClick, children }: { active: boolean; filter?: boolean; wrap?: boolean; label?: string; onClick: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
       aria-pressed={active}
       aria-label={label}
       onClick={onClick}
-      className={`min-h-11 shrink-0 rounded-3xl border-2 font-bold transition-colors ${wrap ? 'px-2 py-1.5 leading-tight text-balance' : 'px-4 whitespace-nowrap'} ${
-        active ? 'border-primary bg-primary-soft text-primary' : 'border-line bg-surface text-muted'
-      }`}
+      className={`min-h-11 shrink-0 rounded-3xl font-bold ${wrap ? 'px-2.5 py-1.5 text-[0.9rem] leading-tight text-balance min-[420px]:text-base' : 'px-4 whitespace-nowrap'} ${filter ? filterLook(active) : choiceLook(active)}`}
     >
       {children}
     </button>
@@ -95,37 +107,42 @@ export function ChipRow({ label, children }: { label: string; children: ReactNod
     if (left + chip.offsetWidth > row.clientWidth) row.scrollLeft = left - (row.clientWidth - chip.offsetWidth) / 2
   }, [])
   return (
-    <div ref={ref} role="group" aria-label={label} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:flex-wrap">
+    <div ref={ref} role="group" aria-label={label} className="-mx-4 -mt-1 flex gap-2 overflow-x-auto px-4 pt-1 pb-1 [scrollbar-width:none] lg:flex-wrap lg:overflow-visible">
       {children}
     </div>
   )
 }
 
-/** Pilihan daftar yang jumlahnya lebih dulu dibaca daripada namanya. */
-export function CountTabs({ label, items }: { label: string; items: { title: string; count: number | undefined; active: boolean; onClick: () => void }[] }) {
+/** Bagian satu halaman, dalam satu panel. count diisi kalau setiap bagiannya berupa daftar. */
+export function Tabs({ label, items }: { label: string; items: { title: string; count?: number | null; active: boolean; onClick: () => void }[] }) {
   return (
-    <div role="group" aria-label={label} className="grid grid-cols-3 gap-2 sm:flex">
+    // Lebih dari empat dibagi dua baris di HP, tiga di atas dan sisanya di bawah, supaya namanya tetap terbaca tanpa digulir.
+    <div role="group" aria-label={label} className={`grid gap-1 rounded-[1.75rem] ${TRACK} ${items.length > 4 ? 'max-sm:grid-cols-6 max-sm:*:col-span-2 max-sm:[&>:nth-child(n+4)]:col-span-3 sm:auto-cols-fr sm:grid-flow-col' : 'auto-cols-fr grid-flow-col'}`}>
       {items.map(({ title, count, active, onClick }) => (
         <button
           key={title}
           type="button"
           aria-pressed={active}
-          aria-label={count === undefined ? title : `${title} (${count})`}
+          aria-label={typeof count === 'number' ? `${title} (${count})` : title}
           onClick={onClick}
-          className={`flex flex-col items-center rounded-2xl border-2 px-2 py-2 text-center transition-colors sm:flex-row sm:gap-2.5 sm:px-4 ${
-            active ? 'border-primary bg-primary-soft text-primary' : 'border-line bg-surface text-muted'
-          }`}
+          className={`flex min-h-11 flex-col items-center justify-center gap-x-2 gap-y-1 rounded-[1.4rem] px-1.5 py-1.5 text-center leading-tight sm:flex-row ${tabLook(active)}`}
         >
-          <span className="font-display text-2xl leading-tight font-bold tabular-nums">{count?.toLocaleString('id-ID') ?? '...'}</span>
-          <span className="text-sm leading-tight font-bold text-balance sm:text-base">{title}</span>
+          <span className="grow content-center text-sm leading-tight text-balance sm:grow-0 sm:text-base">{title}</span>
+          {count !== undefined && (
+            <span className={`min-w-7 rounded-full px-2 text-sm leading-5 tabular-nums ${active ? 'bg-track' : 'bg-raised/60'}`}>{count?.toLocaleString('id-ID') ?? '...'}</span>
+          )}
         </button>
       ))}
     </div>
   )
 }
 
-/** side: di laptop menempel di kanan dan setinggi layar, untuk isi yang panjang. Isinya mengatur gulirannya sendiri. */
-export function Sheet({ title, side = false, onClose, children }: { title: string; side?: boolean; onClose: () => void; children: ReactNode }) {
+/**
+ * Di HP naik dari bawah, di laptop selalu di tengah.
+ * long: sedikit lebih lebar, untuk filter dan daftar nama. Isinya mengatur gulirannya sendiri.
+ * cross: tanda silang di kanan judul, untuk lembar yang tidak punya tombol Batal.
+ */
+export function Sheet({ title, long = false, cross = long, onClose, children }: { title: string; long?: boolean; cross?: boolean; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
@@ -140,27 +157,26 @@ export function Sheet({ title, side = false, onClose, children }: { title: strin
       aria-label={title}
       onClose={onClose}
       onClick={(event) => event.target === event.currentTarget && onClose()}
-      className={`m-0 mt-auto w-full max-w-none rounded-t-[2rem] bg-surface p-0 text-ink backdrop:bg-shade/60 ${
-        side ? 'animate-rise sm:mt-0 sm:ml-auto sm:h-dvh sm:max-h-none sm:max-w-lg sm:animate-slide sm:rounded-none sm:rounded-l-[2rem]' : 'animate-rise sm:m-auto sm:max-w-md sm:rounded-[2rem]'
-      }`}
+      className={`m-0 mt-auto max-h-[92dvh] w-full max-w-none animate-rise flex-col overflow-hidden rounded-t-[2.25rem] bg-surface p-0 backdrop:bg-shade/60 open:flex sm:m-auto sm:rounded-[2.25rem] ${long ? 'sm:max-w-lg' : 'sm:max-w-md'}`}
     >
-      <div className={`p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] ${side ? 'flex max-h-[88dvh] flex-col sm:h-full sm:max-h-none' : ''}`}>
-        <div className="flex items-start gap-2">
-          <h2 ref={heading} tabIndex={-1} className="flex-1 text-2xl leading-tight outline-none">{title}</h2>
-          {side && (
-            <button type="button" aria-label={text.close} onClick={onClose} className="-mt-2 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-canvas">
-              <X size={24} strokeWidth={3} aria-hidden="true" />
-            </button>
-          )}
-        </div>
+      <div className="flex shrink-0 items-start gap-2 px-6 pt-6 pb-1">
+        <h2 ref={heading} tabIndex={-1} className="flex-1 text-2xl leading-tight outline-none">{title}</h2>
+        {cross && (
+          <button type="button" aria-label={text.close} onClick={onClose} className="-mt-2 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-canvas">
+            <X size={24} strokeWidth={3} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      {/* Judulnya diam, isinya yang bergulir. Batang gulirnya ikut di dalam lembar, di bawah sudut yang membulat. */}
+      <div className={`min-h-0 flex-auto px-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] ${long ? 'flex flex-col' : 'overflow-x-hidden overflow-y-auto overscroll-contain has-[.sheet-bar]:pb-0 pointer-fine:pr-2.5 pointer-fine:[scrollbar-gutter:stable]'}`}>
         {children}
       </div>
     </dialog>
   )
 }
 
-/** Satu garis tipis di atas semua layar, hanya di server percobaan. */
-export const DemoNote = () => usesSampleData && <p className="bg-sun px-3 py-0.5 text-center text-sm font-bold text-shade">{usesRealCopy ? text.copy : text.demo}</p>
+/** Satu garis tipis di atas semua layar, hanya di server percobaan yang memakai data karangan. */
+export const DemoNote = () => usesSampleData && !usesRealCopy && <p className="bg-sun px-3 py-0.5 text-center text-sm font-bold text-shade">{text.demo}</p>
 
 /** Nama periode seperti 2026-27 tidak boleh terpotong di ujung baris. */
 export const KeepPeriod = ({ children }: { children: string }) =>

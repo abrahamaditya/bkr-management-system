@@ -1,8 +1,9 @@
 import { isAuthRetryableFetchError, type AuthError, type PostgrestError, type SupabaseClient } from '@supabase/supabase-js'
-import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { branch } from '../config/current'
 import { codeOf, toApp } from '../data/api'
 import { CACHE_KEY, DRAFTS_KEY, ROLE_KEY } from '../data/cache-key'
+import { SessionContext } from '../data/contexts'
 import type { Profile, Role } from '../domain/account'
 import { leavePush } from '../lib/push'
 import type { ErrorCode } from '../text/id'
@@ -20,7 +21,7 @@ export type Access =
   | { status: 'welcome'; role: Role; name: string }
   | { status: 'ready'; role: Role; name: string }
 
-interface Session {
+export interface Session {
   access: Access
   /** Hanya untuk tampilan. Izin yang sebenarnya dijaga database. */
   role: Role | null
@@ -106,7 +107,6 @@ async function verify(client: SupabaseClient): Promise<{ access: Access; known?:
   return { access: ready(now), known: now }
 }
 
-const SessionContext = createContext<Session | null>(null)
 const leave = (url: string) => window.location.assign(url)
 
 export function SessionProvider({

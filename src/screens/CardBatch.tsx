@@ -3,13 +3,15 @@ import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Loaded, useToast } from '../components/data'
 import { ListBar, ListCount, NoMatch, useList } from '../components/filter'
-import { BackButton, ErrorNote } from '../components/form'
+import { Highlight, Searched } from '../components/Highlight'
+import { ErrorNote, SubHeader } from '../components/form'
+import { Blank, Frame } from '../components/Frame'
 import { LongList } from '../components/LongList'
-import { Avatar, Button, Chip, keyStyle, Sheet } from '../components/ui'
+import { Rows } from '../components/rows'
+import { Avatar, Button, Dismiss, keyStyle, Sheet } from '../components/ui'
 import type { CardBatch } from '../data/api'
 import { useCardBatch, useDeliver } from '../data/cards'
 import { useAction } from '../data/provider'
-import { PAPER_IDS, sheetCount, type PaperId } from '../domain/card'
 import { matchesSearch } from '../domain/kid'
 import { BATCH_SORTS, batchKidFields } from '../domain/lists'
 import { formatMediumDate, jakartaDate } from '../domain/time'
@@ -23,15 +25,15 @@ export function CardBatchScreen() {
   const { batchId = '' } = useParams()
   const query = useCardBatch(batchId)
   return (
-    <Loaded query={query}>
+    <Loaded page query={query}>
       {(batch) =>
         batch ? (
           <Detail batch={batch} />
         ) : (
-          <div className="px-6 pt-20 text-center">
-            <h1 className="text-2xl">{text.cards.notFound}</h1>
+          <Blank>
+            <h1 className="text-2xl leading-tight">{text.cards.notFound}</h1>
             <Link to="/kartu" className="key mt-5" style={keyStyle('primary')}>{text.back}</Link>
-          </div>
+          </Blank>
         )
       }
     </Loaded>
@@ -40,63 +42,56 @@ export function CardBatchScreen() {
 
 function Detail({ batch }: { batch: CardBatch }) {
   return (
-    <div className="mx-auto max-w-5xl px-4 pt-[env(safe-area-inset-top)] lg:px-8 lg:pt-6">
-      <header className="flex items-center gap-2 py-3">
-        <BackButton fallback="/kartu?tampil=batch" />
-        <div>
-          <h1 className="text-2xl leading-tight lg:text-3xl">{text.cards.batch(batch.number)}</h1>
-          <p className="font-bold text-muted">{batch.printedAt ? text.cards.printed(dateOf(batch.printedAt)) : text.cards.printingSince(dateOf(batch.createdAt))}</p>
-        </div>
-      </header>
-      <div className="mt-3 grid gap-4 lg:grid-cols-[22rem_1fr] lg:items-start">
+    <Frame
+      head={
+        <SubHeader title={text.cards.batch(batch.number)} fallback="/kartu?tampil=batch">
+          <p className="leading-snug text-muted">{batch.printedAt ? text.cards.printed(dateOf(batch.printedAt)) : text.cards.printingSince(dateOf(batch.createdAt))}</p>
+        </SubHeader>
+      }
+    >
+      <div className="grid gap-4 lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start lg:gap-8">
         <PrintPanel batch={batch} />
         {batch.printedAt ? <Handout batch={batch} /> : <Contents batch={batch} canRemove={batch.kids.length > 1} />}
       </div>
-    </div>
+    </Frame>
   )
 }
 
 function PrintPanel({ batch }: { batch: CardBatch }) {
   const navigate = useNavigate()
   const toast = useToast()
-  const [paper, setPaper] = useState<PaperId>('a4')
-  const [making, setMaking] = useState<'idle' | 'busy' | 'failed'>('idle')
+  /** Banyaknya kartu yang sudah jadi selama filenya disiapkan. */
+  const [done, setDone] = useState<number | null>(null)
+  const [failed, setFailed] = useState(false)
   const [asking, setAsking] = useState<'printed' | 'cancel' | null>(null)
   const mark = useAction((api, kids: number) => api.markBatchPrinted(batch.id, kids))
   const cancel = useAction((api) => api.cancelBatch(batch.id))
-  const title = text.cards.batch(batch.number)
-
   async function download() {
-    setMaking('busy')
+    setFailed(false)
+    setDone(0)
     try {
-      const { cardsPdf } = await import('../report/cards')
-      saveFile(await cardsPdf(title, batch.kids, paper), text.cards.file.name(batch.number))
-      setMaking('idle')
+      const { cardsZip } = await import('../report/cards')
+      saveFile(await cardsZip(batch.kids, setDone), text.cards.file.name(batch.number))
     } catch {
-      setMaking('failed')
+      setFailed(true)
     }
+    setDone(null)
   }
   return (
-    <div className="grid gap-4">
-      <section className="card p-5">
-        <h2 className="text-xl">{text.cards.printFile}</h2>
-        <div role="group" aria-label={text.cards.paper} className="mt-3 flex flex-wrap gap-2">
-          {PAPER_IDS.map((id) => (
-            <Chip key={id} active={paper === id} onClick={() => setPaper(id)}>{text.cards.papers[id]}</Chip>
-          ))}
-        </div>
-        <p className="mt-3 font-bold">{paper === 'kartu' ? text.cards.pages(batch.kids.length) : text.cards.sheets(batch.kids.length, sheetCount(batch.kids.length, paper))}</p>
-        <p className="text-muted">{paper === 'kartu' ? text.cards.sizeNote : text.cards.scaleNote}</p>
-        <Button className="mt-4 w-full" tone={batch.printedAt ? 'plain' : 'primary'} disabled={making === 'busy' || batch.kids.length === 0} onClick={() => void download()}>
+    <div className="card min-w-0 divide-y divide-line">
+      <section className="p-5 sm:p-6">
+        <h2 className="text-lg">{text.cards.printFile}</h2>
+        <p className="leading-snug text-muted">{text.cards.fileBody(batch.kids.length)}</p>
+        <Button className="mt-4 w-full tabular-nums" tone={batch.printedAt ? 'plain' : 'primary'} disabled={done !== null || batch.kids.length === 0} onClick={() => void download()}>
           <Download size={20} strokeWidth={2.8} aria-hidden="true" />
-          {making === 'busy' ? text.cards.making : text.cards.download}
+          {done === null ? text.cards.download : text.cards.making(done, batch.kids.length)}
         </Button>
-        <div role="alert">{making === 'failed' && <p className="mt-3 rounded-2xl bg-danger-soft px-4 py-3 font-bold text-danger-edge">{text.cards.failed}</p>}</div>
+        <div role="alert">{failed && <p className="mt-3 rounded-3xl bg-danger-soft px-4 py-3 font-bold text-danger-edge">{text.cards.failed}</p>}</div>
       </section>
       {!batch.printedAt && (
-        <section className="card p-5">
-          <h2 className="text-xl">{text.cards.afterPrint}</h2>
-          <p className="mt-1 text-muted">{text.cards.afterPrintBody}</p>
+        <section className="p-5 sm:p-6">
+          <h2 className="text-lg">{text.cards.afterPrint}</h2>
+          <p className="leading-snug text-muted">{text.cards.afterPrintBody}</p>
           <Button tone="success" className="mt-4 w-full" disabled={batch.kids.length === 0} onClick={() => setAsking('printed')}>
             <Printer size={20} strokeWidth={2.8} aria-hidden="true" />
             {text.cards.markPrinted}
@@ -126,7 +121,7 @@ function PrintPanel({ batch }: { batch: CardBatch }) {
             >
               {text.cards.printedYes}
             </Button>
-            <Button tone="plain" onClick={() => setAsking(null)}>{text.cancel}</Button>
+            <Dismiss onClick={() => setAsking(null)}>{text.cancel}</Dismiss>
           </div>
         </Sheet>
       )}
@@ -149,7 +144,7 @@ function PrintPanel({ batch }: { batch: CardBatch }) {
             >
               {text.cards.cancelBatch}
             </Button>
-            <Button tone="plain" onClick={() => setAsking(null)}>{text.back}</Button>
+            <Dismiss onClick={() => setAsking(null)}>{text.back}</Dismiss>
           </div>
         </Sheet>
       )}
@@ -161,8 +156,8 @@ const KidLink = ({ kid }: { kid: CardBatch['kids'][number] }) => (
   <Link to={`/anak/${kid.id}`} className="flex min-w-0 flex-1 items-center gap-3">
     <Avatar id={kid.id} name={kid.name} />
     <span className="min-w-0">
-      <span className="line-clamp-2 text-lg leading-tight font-extrabold">{kid.name}</span>
-      <span className="block text-[0.95rem] font-semibold tracking-wide text-muted tabular-nums">{kid.id}</span>
+      <span className="line-clamp-2 row-title"><Highlight>{kid.name}</Highlight></span>
+      <span className="block text-[0.95rem] text-muted tabular-nums"><Highlight>{kid.id}</Highlight></span>
       {kid.reason && <span className="block text-sm font-bold text-warn">{text.cards.again(text.cards.reasons[kid.reason])}</span>}
     </span>
   </Link>
@@ -172,11 +167,11 @@ const KidLink = ({ kid }: { kid: CardBatch['kids'][number] }) => (
 function Contents({ batch, canRemove }: { batch: CardBatch; canRemove: boolean }) {
   const remove = useAction((api, kidId: string) => api.removeFromBatch(batch.id, kidId))
   return (
-    <section aria-label={text.cards.contents}>
+    <section aria-label={text.cards.contents} className="min-w-0">
       <ErrorNote error={remove.error} className="mb-3" />
       <Listing batch={batch}>
         {(kid) => (
-          <li key={kid.id} className="card flex items-center gap-1 py-3 pr-2 pl-4 [contain-intrinsic-size:auto_4.5rem] [content-visibility:auto]">
+          <li key={kid.id} className="flex items-center gap-1 py-2.5 pr-2 pl-4 [contain-intrinsic-size:auto_4.5rem] [content-visibility:auto]">
             <KidLink kid={kid} />
             {canRemove && (
               <button
@@ -202,10 +197,9 @@ function Listing({ batch, children }: { batch: CardBatch; children: (kid: CardBa
   const tools = useList(batch.kids, { fields: batch.printedAt ? HANDOUT : CONTENTS, sorts: BATCH_SORTS, match: matchesSearch })
   return (
     <>
-      <ListBar tools={tools} count={text.cards.count} search={text.kids.searchLabel} quick={batch.printedAt ? 'status' : 'jenis'} />
+      <ListBar tools={tools} count={text.cards.count} search={text.kids.searchLabel} />
       <ListCount tools={tools} count={text.cards.count} />
-      {tools.shown.length === 0 && <NoMatch tools={tools}>{text.kids.empty}</NoMatch>}
-      <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"><LongList items={tools.shown}>{children}</LongList></ul>
+      {tools.shown.length === 0 ? <NoMatch tools={tools}>{text.kids.empty}</NoMatch> : <Rows><Searched query={tools.search}><LongList items={tools.shown}>{children}</LongList></Searched></Rows>}
     </>
   )
 }
@@ -214,11 +208,11 @@ function Listing({ batch, children }: { batch: CardBatch; children: (kid: CardBa
 function Handout({ batch }: { batch: CardBatch }) {
   const deliver = useDeliver(batch.id)
   return (
-    <section aria-label={text.cards.contents}>
+    <section aria-label={text.cards.contents} className="min-w-0">
       <ErrorNote error={deliver.error} className="mb-3" />
       <Listing batch={batch}>
         {(kid) => (
-          <li key={kid.id} className="card flex items-center gap-2 py-3 pr-3 pl-4 [contain-intrinsic-size:auto_4.5rem] [content-visibility:auto]">
+          <li key={kid.id} className="flex items-center gap-2 py-2 pr-3 pl-4 [contain-intrinsic-size:auto_4.5rem] [content-visibility:auto]">
             <KidLink kid={kid} />
             {kid.replacedBy === null ? (
               <button

@@ -5,6 +5,7 @@ import { useSession } from '../auth/session'
 import { KidTrio } from '../components/Art'
 import { Loaded } from '../components/data'
 import { ErrorNote, FormPage, TextField } from '../components/form'
+import { Blank } from '../components/Frame'
 import { Button, KeepPeriod, keyStyle } from '../components/ui'
 import { branch } from '../config/current'
 import type { PeriodSummary } from '../data/api'
@@ -27,12 +28,12 @@ function Closing() {
   const [opened, setOpened] = useState<string | null>(null)
   if (opened)
     return (
-      <div className="flex flex-col items-center px-6 pt-20 text-center">
+      <Blank>
         <KidTrio className="w-60" />
         <h1 className="mt-5 text-3xl"><KeepPeriod>{text.period.done(opened)}</KeepPeriod></h1>
         <p className="mt-1 text-lg text-muted">{text.period.doneBody(period)}</p>
         <Link to="/" className="key mt-6" style={keyStyle('primary')}>{text.attend.toToday}</Link>
-      </div>
+      </Blank>
     )
   return (
     <FormPage title={text.period.closeTitle(period)} fallback="/menu">
@@ -68,27 +69,27 @@ function Confirm({ period, summary, onClosed }: { period: string; summary: Perio
     >
       <div role="alert">
         {summary.open.length > 0 && (
-          <p className="mb-4 rounded-2xl bg-danger-soft px-4 py-3 font-bold text-danger-edge">
+          <p className="mb-4 rounded-3xl bg-danger-soft px-4 py-3 font-bold text-danger-edge">
             {text.period.live(summary.open.map((service) => service.name))}
           </p>
         )}
-        {unsent > 0 && <p className="mb-4 rounded-2xl bg-danger-soft px-4 py-3 font-bold text-danger-edge">{text.period.unsent(unsent)}</p>}
+        {unsent > 0 && <p className="mb-4 rounded-3xl bg-danger-soft px-4 py-3 font-bold text-danger-edge">{text.period.unsent(unsent)}</p>}
       </div>
 
-      <section className="card p-5">
-        <h2 className="text-xl">{text.period.summary}</h2>
-        <dl className="mt-3 grid grid-cols-2 gap-3">
+      <section className="card p-5 sm:p-6">
+        <h2 className="text-lg">{text.period.summary}</h2>
+        <dl className="mt-1 divide-y divide-line">
           {COUNTS.map((name) => (
-            <div key={name} className="flex flex-col-reverse justify-end rounded-2xl bg-primary-soft px-4 py-3">
-              <dt className="leading-tight font-bold text-muted">{text.period.counts[name]}</dt>
-              <dd className="font-display text-3xl leading-tight font-bold text-primary tabular-nums">{summary[name].toLocaleString('id-ID')}</dd>
+            <div key={name} className="flex justify-between gap-4 py-2">
+              <dt className="text-muted">{text.period.counts[name]}</dt>
+              <dd className="font-display text-lg leading-snug font-bold tabular-nums">{summary[name].toLocaleString('id-ID')}</dd>
             </div>
           ))}
         </dl>
       </section>
 
-      <section className="card mt-4 p-5">
-        <h2 className="text-xl">{text.period.after}</h2>
+      <section className="card mt-4 p-5 sm:p-6">
+        <h2 className="text-lg">{text.period.after}</h2>
         <ul className="mt-2 list-disc space-y-2 pl-5 marker:text-muted">
           <li>{text.period.locks(period)}</li>
           <li>{text.period.opens(summary.next)}</li>
@@ -104,14 +105,15 @@ function Confirm({ period, summary, onClosed }: { period: string; summary: Perio
               </ul>
             </li>
           )}
-          <li className="font-extrabold">{text.period.final}</li>
+          <li className="font-bold">{text.period.final}</li>
         </ul>
-        <p className="mt-4 rounded-2xl bg-warn-soft px-4 py-3 font-bold text-warn">{text.period.otherPhones}</p>
+        <p className="mt-3 leading-snug font-bold text-warn">{text.period.otherPhones}</p>
       </section>
 
       <div className="mt-6">
         <TextField
           label={text.period.type(period)}
+          placeholder={text.examples.typed}
           value={typed}
           onChange={(event) => setTyped(event.target.value)}
           disabled={blocked}

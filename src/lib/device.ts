@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from 'react'
 import { branch } from '../config/current'
 
-export const THEMES = ['auto', 'light', 'dark'] as const
+export const THEMES = ['light', 'dark', 'device'] as const
 export type Theme = (typeof THEMES)[number]
 export const TONE_SETS = ['ceria', 'lembut', 'lonceng'] as const
 export type ToneSet = (typeof TONE_SETS)[number]
@@ -16,7 +16,7 @@ export interface DevicePrefs {
   /** Notifikasi masuk tanpa bunyi. */
   quietNotices: boolean
 }
-const DEFAULTS: DevicePrefs = { theme: 'auto', sound: true, volume: 60, tone: 'ceria', vibrate: true, quietNotices: false }
+const DEFAULTS: DevicePrefs = { theme: 'light', sound: true, volume: 60, tone: 'ceria', vibrate: true, quietNotices: false }
 
 /** Dibaca juga oleh skrip di index.html, supaya layarnya tidak sempat putih sebelum gelap. */
 export const PREFS_KEY = 'bkr-perangkat'
@@ -82,7 +82,7 @@ export const useDevicePrefs = () => useSyncExternalStore(subscribe, devicePrefs)
 const wantsDark = () => (typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null)
 export const isDark = () => {
   const { theme } = devicePrefs()
-  return theme === 'dark' || (theme === 'auto' && (wantsDark()?.matches ?? false))
+  return theme === 'dark' || (theme === 'device' && (wantsDark()?.matches ?? false))
 }
 function applyTheme() {
   const dark = isDark()

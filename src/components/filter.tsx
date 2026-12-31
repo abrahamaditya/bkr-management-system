@@ -9,7 +9,7 @@ import { monthRange } from '../domain/report'
 import { text } from '../text/id'
 import { FIELD, SearchField } from './form'
 import { DateField, MultiSelect, Select } from './picker'
-import { Button, Chip, ChipRow, CountBadge, Sheet } from './ui'
+import { Button, Chip, ChipRow, CountBadge, filterLook, Sheet } from './ui'
 
 const copy = text.filter
 
@@ -26,6 +26,8 @@ export interface FilterTools<T> {
   countOf: ((field: FilterField<T>) => (id: string) => number) | null
 }
 export interface ListTools<T> extends FilterTools<T> {
+  /** Kata cari yang menghasilkan shown, untuk ditandai di daftarnya. */
+  search: string
   shown: T[]
   total: number
   sorts: SortOption<T>[]
@@ -88,7 +90,7 @@ export function useList<T>(items: T[], { fields, sorts, match, local }: { fields
   const found = useMemo(() => (search && match ? sorted.filter((item) => match(item, search)) : sorted), [sorted, search, match])
   const shown = useMemo(() => applyFilters(found, fields, values), [found, fields, values])
   return {
-    ...tools, shown, total: items.length,
+    ...tools, search, shown, total: items.length,
     sorts: sorts ?? [],
     sort: sort?.id ?? '',
     setSort: (id) => tools.choose('urut', id === sorts?.[0]?.id ? null : id),
@@ -100,33 +102,33 @@ export function useList<T>(items: T[], { fields, sorts, match, local }: { fields
 }
 
 /** Baris cari dan tombol filter, dengan filter yang sedang dipakai di bawahnya. */
-export function FilterBar<T>({ tools, search, quick, done }: { tools: FilterTools<T>; search?: string; /** Filter yang pilihannya langsung terlihat. */ quick?: string; /** Tulisan di tombol penutup lembar filter. Null kalau tidak ada yang cocok. */ done: string | null }) {
+export function FilterBar<T>({ tools, search, lead, small = false, quick, done }: { tools: FilterTools<T>; search?: string; /** Pilihan lain di tempat kolom cari. */ lead?: ReactNode; /** Tombolnya cukup tandanya, untuk panel yang sempit. */ small?: boolean; /** Filter yang pilihannya langsung terlihat. */ quick?: string; /** Tulisan di tombol penutup lembar filter. Null kalau tidak ada yang cocok. */ done: string | null }) {
   const [open, setOpen] = useState(false)
   const { fields, values, active } = tools
   const fast = fields.find((field) => field.key === quick)
   const used = fields.filter((field) => values[field.key]!.length > 0)
   return (
-    <div className="mt-2 space-y-3">
+    <div className="space-y-3">
       <div className="flex items-stretch gap-2">
-        {search && <div className="min-w-0 flex-1"><SearchField label={search} value={tools.query} onChange={tools.setQuery} /></div>}
+        {(search || lead) && <div className={`min-w-0 flex-1 ${search ? '' : 'lg:max-w-72'}`}>{search ? <SearchField label={search} value={tools.query} onChange={tools.setQuery} /> : lead}</div>}
         {fields.length > 0 && (
           <button
             type="button"
             aria-label={active > 0 ? `${copy.title}, ${copy.using(active)}` : copy.title}
             onClick={() => setOpen(true)}
-            className={`relative inline-flex min-h-13 min-w-14 shrink-0 items-center justify-center gap-2 rounded-2xl border-2 px-3 font-bold sm:px-5 ${active > 0 ? 'border-primary bg-primary-soft text-primary' : 'border-line bg-surface text-muted hover:border-primary/50'}`}
+            className={`relative inline-flex shrink-0 items-center justify-center gap-2 font-bold ${small ? 'size-11 rounded-2xl' : 'min-h-13 min-w-14 rounded-[1.25rem] px-3 sm:px-5'} ${filterLook(active > 0)}`}
           >
-            <SlidersHorizontal size={22} strokeWidth={2.8} aria-hidden="true" />
-            <span className={search ? 'max-sm:hidden' : ''}>{copy.title}</span>
-            <CountBadge count={active} className="absolute -top-2 -right-1.5" />
+            <SlidersHorizontal size={small ? 20 : 22} strokeWidth={2.8} aria-hidden="true" />
+            {!small && <span className={search ? 'max-sm:hidden' : ''}>{copy.title}</span>}
+            <CountBadge count={active} filter className="absolute -top-2 -right-1.5" />
           </button>
         )}
       </div>
       {fast?.kind === 'choice' && (
         <ChipRow label={fast.label}>
-          <Chip active={values[fast.key]!.length === 0} onClick={() => tools.set(fast.key, [])}>{copy.all}</Chip>
+          <Chip filter active={values[fast.key]!.length === 0} onClick={() => tools.set(fast.key, [])}>{copy.all}</Chip>
           {fast.choices.map((choice) => (
-            <Chip key={choice.id} active={values[fast.key]!.includes(choice.id)} onClick={() => tools.set(fast.key, toggled(values[fast.key]!, choice.id))}>{choice.label}</Chip>
+            <Chip filter key={choice.id} active={values[fast.key]!.includes(choice.id)} onClick={() => tools.set(fast.key, toggled(values[fast.key]!, choice.id))}>{choice.label}</Chip>
           ))}
         </ChipRow>
       )}
@@ -136,8 +138,8 @@ export function FilterBar<T>({ tools, search, quick, done }: { tools: FilterTool
             const label = `${field.label}: ${describeValue(field, values[field.key]!)}`
             return (
               <li key={field.key} className="max-w-full">
-                <button type="button" aria-label={copy.remove(label)} onClick={() => tools.set(field.key, [])} className="flex min-h-10 max-w-full items-center gap-1.5 rounded-xl bg-primary-soft py-1 pr-2 pl-3 text-left leading-tight font-bold text-primary">
-                  <span className="min-w-0 truncate">{label}</span>
+                <button type="button" aria-label={copy.remove(label)} onClick={() => tools.set(field.key, [])} className={`flex min-h-10 max-w-full items-center gap-1.5 rounded-xl py-1 pr-2 pl-3 text-left leading-tight font-bold ${filterLook(true)}`}>
+                  <span className="line-clamp-2 min-w-0">{label}</span>
                   <X size={18} strokeWidth={3.2} aria-hidden="true" className="shrink-0" />
                 </button>
               </li>
@@ -153,47 +155,56 @@ export function FilterBar<T>({ tools, search, quick, done }: { tools: FilterTool
 
 const toggled = (value: FilterValue, id: string) => (value.includes(id) ? value.filter((item) => item !== id) : [...value, id])
 
-/** Banyaknya data dan urutannya, di atas daftar. */
-export function ListCount<T>({ tools, count, children }: { tools: ListTools<T>; count: (n: number) => string; children?: ReactNode }) {
-  const { shown, total, sorts } = tools
+/** Banyaknya data dan urutannya, di atas daftar. note: siapa saja yang masuk daftar ini, di laptop satu baris dengan jumlahnya. */
+export function ListCount<T>({ tools, count, note, children }: { tools: ListTools<T>; count: (n: number) => string; note?: string; children?: ReactNode }) {
+  const { shown, total } = tools
   return (
-    <div className="mt-3 mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 font-bold text-muted">
-      <p role="status" className="text-lg">{shown.length === total ? count(total) : copy.some(shown.length, count(total))}</p>
+    <div className="mt-5 mb-2 flex min-h-11 flex-wrap items-center justify-between gap-x-3 font-bold text-muted">
+      <p role="status">{shown.length === total ? count(total) : copy.some(shown.length, count(total))}</p>
+      {note && <p className="min-w-0 text-[0.95rem] leading-snug font-normal max-lg:order-last max-lg:basis-full max-lg:pb-2 lg:flex-1">{note}</p>}
       <span className="ml-auto flex min-w-0 items-center gap-2">
         {children}
-        {sorts.length > 1 && (
-          <span className="flex min-w-0 items-center gap-1.5">
-            <ArrowUpDown size={18} strokeWidth={2.8} aria-hidden="true" className="shrink-0" />
-            <Select look="pill" label={copy.sort} options={sorts.map(({ id, label }) => ({ value: id, label }))} value={tools.sort} onChange={tools.setSort} />
-          </span>
-        )}
+        <SortPick tools={tools} />
       </span>
     </div>
   )
 }
 
+export const SortPick = <T,>({ tools: { sorts, sort, setSort } }: { tools: ListTools<T> }) =>
+  sorts.length > 1 && (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <ArrowUpDown size={16} strokeWidth={2.8} aria-hidden="true" className="shrink-0" />
+      <Select look="text" label={copy.sort} options={sorts.map(({ id, label }) => ({ value: id, label }))} value={sort} onChange={setSort} />
+    </span>
+  )
+
 /** Pesan waktu tidak ada yang cocok, dengan jalan keluarnya. */
-export function NoMatch<T>({ tools, children }: { tools: FilterTools<T>; children: string }) {
+export function NoMatch<T>({ tools, action, children }: { tools: FilterTools<T>; action?: ReactNode; children: string }) {
   return (
     <div className="py-10 text-center">
       <p className="text-lg font-bold text-muted">{children}</p>
-      {(tools.active > 0 || tools.query) && <Button tone="plain" className="mt-4" onClick={tools.clear}>{copy.clear}</Button>}
+      {(action || tools.active > 0 || tools.query) && (
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+          {action}
+          {(tools.active > 0 || tools.query) && <Button tone="plain" onClick={tools.clear}>{copy.clear}</Button>}
+        </div>
+      )}
     </div>
   )
 }
 
 /** Baris cari dan filter untuk satu daftar. */
-export const ListBar = <T,>({ tools, count, ...props }: { tools: ListTools<T>; count: (n: number) => string; search?: string; quick?: string }) => (
+export const ListBar = <T,>({ tools, count, ...props }: { tools: ListTools<T>; count: (n: number) => string; search?: string; lead?: ReactNode; small?: boolean; quick?: string }) => (
   <FilterBar tools={tools} done={tools.shown.length === 0 ? null : copy.show(count(tools.shown.length))} {...props} />
 )
 
 function FilterSheet<T>({ tools, done, onClose }: { tools: FilterTools<T>; done: string | null; onClose: () => void }) {
   return (
-    <Sheet title={copy.title} side onClose={onClose}>
+    <Sheet title={copy.title} long onClose={onClose}>
       <div className="-mx-6 mt-2 min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-6 pb-4">
         {tools.fields.map((field) => <Control key={field.key} tools={tools} field={field} />)}
       </div>
-      <div className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)] gap-3 border-t-2 border-line pt-4">
+      <div className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)] gap-3 border-t border-line pt-4">
         <Button tone="plain" className="px-4 text-base" disabled={tools.active === 0 && !tools.query} onClick={tools.clear}>{copy.clearAll}</Button>
         <Button className="px-3 text-base" onClick={onClose}>{done ?? copy.nothing}</Button>
       </div>
@@ -217,7 +228,7 @@ function Control<T>({ tools, field }: { tools: FilterTools<T>; field: FilterFiel
             {field.choices.map((choice) => {
               const n = count?.(choice.id)
               return (
-                <Chip key={choice.id} active={value.includes(choice.id)} onClick={() => set(toggled(value, choice.id))} label={n === undefined ? undefined : copy.option(choice.label, n)}>
+                <Chip filter key={choice.id} active={value.includes(choice.id)} onClick={() => set(toggled(value, choice.id))} label={n === undefined ? undefined : copy.option(choice.label, n)}>
                   {choice.label} {n !== undefined && <span className={`ml-1 text-sm tabular-nums ${n === 0 ? 'opacity-60' : ''}`}>{n}</span>}
                 </Chip>
               )
@@ -233,8 +244,8 @@ function Control<T>({ tools, field }: { tools: FilterTools<T>; field: FilterFiel
       <h3 id={id} className="mb-2 text-lg leading-tight">{field.label}</h3>
       {field.kind === 'number' ? (
         <div className="grid grid-cols-2 gap-3">
-          <NumberInput label={copy.from} unit={field.unit} value={from} onChange={(next) => set(joinRange(next, to))} />
-          <NumberInput label={copy.to} unit={field.unit} value={to} onChange={(next) => set(joinRange(from, next))} />
+          <NumberInput label={copy.from} example={text.examples.from} unit={field.unit} value={from} onChange={(next) => set(joinRange(next, to))} />
+          <NumberInput label={copy.to} example={text.examples.to} unit={field.unit} value={to} onChange={(next) => set(joinRange(from, next))} />
         </div>
       ) : (
         <DateRange from={from} to={to} future={field.future} onChange={(a, b) => set(joinRange(a, b))} />
@@ -243,13 +254,13 @@ function Control<T>({ tools, field }: { tools: FilterTools<T>; field: FilterFiel
   )
 }
 
-function NumberInput({ label, unit, value, onChange }: { label: string; unit: string; value: string; onChange: (value: string) => void }) {
+export function NumberInput({ label, example, unit, value, onChange }: { label: string; example: string; unit: string; value: string; onChange: (value: string) => void }) {
   const id = useId()
   return (
     <div>
       <label htmlFor={id} className="mb-1 block text-sm font-bold text-muted">{label}</label>
-      <span className={`flex items-center gap-2 focus-within:border-primary ${FIELD}`}>
-        <input id={id} inputMode="numeric" autoComplete="off" maxLength={5} value={value} onChange={(event) => onChange(event.target.value.replace(/\D/g, ''))} className="w-full min-w-0 flex-1 bg-transparent outline-none" />
+      <span className={`flex items-center gap-2 px-3! focus-within:border-primary ${FIELD}`}>
+        <input id={id} inputMode="numeric" autoComplete="off" maxLength={5} placeholder={example} value={value} onChange={(event) => onChange(event.target.value.replace(/\D/g, ''))} className="w-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-sm" />
         <span className="shrink-0 text-base text-muted">{unit}</span>
       </span>
     </div>
@@ -273,7 +284,7 @@ export function DateRange({ from, to, future = false, onChange }: { from: string
       <div className="flex flex-wrap gap-2">
         {presets.map(([label, [a, b]]) => {
           const on = from === a && to === b
-          return <Chip key={label} active={on} onClick={() => (on ? onChange('', '') : onChange(a, b))}>{label}</Chip>
+          return <Chip filter key={label} active={on} onClick={() => (on ? onChange('', '') : onChange(a, b))}>{label}</Chip>
         })}
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3">

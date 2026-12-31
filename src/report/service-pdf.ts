@@ -125,7 +125,7 @@ export function serviceReportPdf(report: ServiceReport, content: ReportContent, 
   else write(copy.unsigned, right + width / 2, y + 17, { size: 9, ink: MUTED, align: 'center' })
   pdf.line(right + 8, y + 27, right + width - 8, y + 27)
   if (signer) write(signer.name, right + width / 2, y + 31.5, { bold: true, align: 'center' })
-  write(`${text.serviceReport.signerPosts[signer?.post ?? 'koordinator']} ${service.name}`, right + width / 2, y + 36, { size: 8.5, align: 'center' })
+  write(`${text.serviceReport.posts[signer?.post ?? 'koordinator']} ${service.name}`, right + width / 2, y + 36, { size: 8.5, align: 'center' })
   if (report.signedAt) write(when(report.signedAt), right + width / 2, y + 40, { size: 7.5, ink: MUTED, align: 'center' })
 
   // Tugas lain tidak punya kolom di form kertasnya, jadi ditulis di bawah.
@@ -197,7 +197,7 @@ export function offeringPdf(date: string, reports: ServiceReport[]): Blob {
     if (signer?.strokes) sign(signer.strokes, x(i) + 1 + width / 2 - 14, y + 5.5, 28)
     else write(text.serviceReport.status[status], x(i) + 1 + width / 2, y + 13, { size: size - 0.5, ink: MUTED, align: 'center' })
     if (signer) write(signer.name, x(i) + 1 + width / 2, y + 20.5, { size, bold: true, align: 'center' })
-    box(`${text.serviceReport.signerPosts[signer?.post ?? 'koordinator']} ${service.name.replace(/^ibadah /i, '')}`, x(i) + 1, y + 22, width, 7, { size: size - 0.5, align: 'center' })
+    box(`${text.serviceReport.posts[signer?.post ?? 'koordinator']} ${service.name.replace(/^ibadah /i, '')}`, x(i) + 1, y + 22, width, 7, { size: size - 0.5, align: 'center' })
   })
   return pdf.output('blob')
 }

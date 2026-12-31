@@ -157,19 +157,20 @@ describe('Mengatur akun', () => {
   })
   it('PB-6 menyetujui dengan data pembina baru', async () => {
     await approve(menunggu.id, { name: 'Jess' })
-    const { rows } = await t.query("select name, birth_date::text, active from public.helpers where name = 'Jess'")
-    expect(rows).toEqual([{ name: 'Jess', birth_date: '1998-02-03', active: true }])
+    const { rows } = await t.query("select name, nickname, birth_date::text, active from public.helpers where name = 'Jess'")
+    expect(rows).toEqual([{ name: 'Jess', nickname: 'Jess', birth_date: '1998-02-03', active: true }])
     expect(await account(menunggu.id)).toMatchObject({ status: 'aktif', role: 'pembina', helper_name: 'Jess', approved: true, me: false, email: menunggu.email })
   })
-  it('PB-6 menyetujui dengan data pembina yang sudah ada hanya melengkapi tanggal lahir yang kosong', async () => {
+  it('PB-6 menyetujui dengan data pembina yang sudah ada hanya melengkapi tanggal lahir dan nama panggilan yang kosong', async () => {
     const empty = await addHelper('Jesslyn A')
     await approve(menunggu.id, { helper: empty, name: null, role: 'superadmin' })
     expect(await account(menunggu.id)).toMatchObject({ role: 'superadmin', helper_id: empty })
     const known = await addHelper('Nia', '1990-01-01')
+    await t.query("update public.helpers set nickname = 'Ninia' where id = $1", [known])
     await register(baru.id)
     await approve(baru.id, { helper: known, name: null })
-    const { rows } = await t.query('select birth_date::text from public.helpers where id = any ($1) order by birth_date', [[empty, known]])
-    expect(rows).toEqual([{ birth_date: '1990-01-01' }, { birth_date: '1998-02-03' }])
+    const { rows } = await t.query('select birth_date::text, nickname from public.helpers where id = any ($1) order by birth_date', [[empty, known]])
+    expect(rows).toEqual([{ birth_date: '1990-01-01', nickname: 'Ninia' }, { birth_date: '1998-02-03', nickname: 'Jess' }])
   })
   it('PB-6 satu data pembina tidak bisa dipakai dua akun, dan persetujuannya batal seluruhnya', async () => {
     const helper = await addHelper('Jesslyn A')

@@ -1,9 +1,12 @@
 import { createContext, use, useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { AppError } from '../data/api'
 import { useData } from '../data/provider'
-import { errorText, text } from '../text/id'
-import { KidTrio } from './Art'
+import { cutText, errorText, useCut } from '../lib/connection'
+import { text } from '../text/id'
+import { Blank } from './Frame'
+import { useSlow } from './Notice'
 import { Select } from './picker'
+import { Trouble } from './Trouble'
 import { Button } from './ui'
 
 interface Loadable<T> {
@@ -15,19 +18,28 @@ interface Loadable<T> {
 }
 
 /** Data lama tetap tampil saat pengambilan ulang gagal. Pesan kesalahan hanya muncul kalau memang belum ada data. */
-export function Loaded<T>({ query, children }: { query: Loadable<T>; children: (data: T) => ReactNode }) {
+export function Loaded<T>({ query, page = false, children }: { query: Loadable<T>; /** Datanya untuk satu halaman penuh, jadi lembarnya belum ada selama dimuat. */ page?: boolean; children: (data: T) => ReactNode }) {
   if (query.data !== undefined) return children(query.data)
-  if (query.isPending && query.fetchStatus !== 'paused')
-    return (
-      <p role="status" className="py-14 text-center font-display text-lg font-bold text-muted">
-        {text.loading}
-      </p>
-    )
+  const state = <State query={query} page={page} />
+  return page ? <Blank>{state}</Blank> : state
+}
+
+const Loading = () => (
+  <p role="status" className="py-14 text-center font-display text-lg font-bold text-balance text-muted">
+    {useSlow() ? text.loadingSlow : text.loading}
+  </p>
+)
+
+function State({ query, page }: { query: Loadable<unknown>; page: boolean }) {
+  const cut = useCut()
+  if (query.isPending && query.fetchStatus !== 'paused' && !cut) return <Loading />
+  const code = query.error?.code ?? 'offline'
+  const { title, body } = code === 'offline' ? cutText(cut) : { title: text.crash.data, body: errorText(code) }
   return (
-    <div className="flex flex-col items-center py-10 text-center">
-      <KidTrio className="w-44 opacity-80" />
-      <p className="mt-3 mb-4 font-bold text-muted">{errorText(query.error?.code ?? 'offline')}</p>
-      <Button onClick={() => void query.refetch()}>{text.login.retry}</Button>
+    <div className="grid w-full place-items-center py-8">
+      <Trouble heading={page ? 'h1' : 'h2'} title={title} body={body}>
+        <Button onClick={() => void query.refetch()}>{text.login.retry}</Button>
+      </Trouble>
     </div>
   )
 }

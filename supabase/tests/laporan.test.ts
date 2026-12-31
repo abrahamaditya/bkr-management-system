@@ -34,14 +34,65 @@ interface Report {
   kids: number
   average: number
   new_kids: number
-  weeks: { first: string; last: string; kids: number }[]
-  by_name: { name: string; held: number; attendance: number; average: number }[]
+  weeks: { first: string; last: string; kids: number; missing: boolean }[]
+  service_average: number | null
+  counted_from: [string, string][]
+  by_name: { name: string; held: number; attendance: number; average: number | null; dates: [string, number, string][]; incomplete: [string, number, string][] }[]
   registered: { month: string; kids: number }[]
+  scans: number
+  times: [string, number][]
+  helpers: { name: string; times: number; tasks: string[] }[]
 }
 const report = (from: string | null = null, to: string | null = null, who: Who = 'pembina', scope = SCOPE) =>
   call<Report>('public.attendance_report($1, $2, $3)', [scope, from, to], who)
 
 describe('Laporan kehadiran', () => {
+  it('LP-16 ibadah yang kehadirannya tidak lengkap tidak ikut rata-rata, dan harinya tidak dihitung sebagai tidak hadir', async () => {
+    const [a, b] = [await kid('Andi', '2026-11-02'), await kid('Budi', '2026-11-02')]
+    await service('Ibadah Pagi', '2026-11-29', '09:00', [a, b])
+    const missing = [await service('Ibadah Pagi', '2026-12-06', '09:00', [a]), await service('Ibadah Sore', '2026-12-13', '17:00')]
+    await service('Ibadah Sore', '2026-12-20', '16:30', [a, b])
+    const double = await service('Ibadah Sore', '2026-12-20', '17:00')
+    await t.as('pembina', 'update public.services set attendance_incomplete = true where id = any ($1)', [[...missing, double]])
+    const data = await report()
+    expect(data).toMatchObject({ services: 5, days: 4, attendance: 5, average: 2 })
+    expect(data.weeks.map((week) => [week.first, week.missing])).toEqual([['2026-11-29', false], ['2026-12-06', true], ['2026-12-13', true], ['2026-12-20', false]])
+    expect(data.by_name).toEqual([
+      { name: 'Ibadah Pagi', held: 2, attendance: 3, average: 2, dates: [['2026-11-29', 2, '09:00']], incomplete: [['2026-12-06', 1, '09:00']] },
+      { name: 'Ibadah Sore', held: 3, attendance: 2, average: 2, dates: [['2026-12-20', 2, '16:30']], incomplete: [['2026-12-13', 0, '17:00'], ['2026-12-20', 0, '17:00']] },
+    ])
+    // Andi hadir di hari yang tidak lengkap, jadi harinya dihitung untuknya. Untuk Budi tidak.
+    const rows = await call<{ id: string; present: number; possible: number }[]>('public.kid_days_report($1)', [SCOPE])
+    expect(Object.fromEntries(rows.map((row) => [row.id, [row.present, row.possible]]))).toEqual({ [a]: [3, 3], [b]: [2, 2] })
+    const days = (await call<{ days: { date: string }[] }>('public.kid_detail($1, $2)', [b, SCOPE])).days
+    expect(days.map((day) => day.date)).toEqual(['2026-11-29', '2026-12-20'])
+  })
+  it.skipIf(arcadia)('LP-17 Ibadah Reguler IV dihitung mulai 31 Mei 2026, dan kehadiran sebelumnya tetap di hitungan semua ibadah', async () => {
+    const IV = 'Ibadah Reguler IV'
+    const [a, b] = [await kid('Andi', '2026-01-02'), await kid('Budi', '2026-01-02')]
+    await service(IV, '2026-05-10', '13:30', [a, b])
+    await service('Ibadah Reguler V', '2026-05-10', '17:00', [a])
+    await service(IV, '2026-05-31', '13:30', [a])
+    await service('Ibadah Reguler V', '2026-05-31', '16:30', [b])
+    const all = await report()
+    expect(all).toMatchObject({ services: 4, attendance: 5, kids: 2, service_average: 1.3, counted_from: [[IV, '2026-05-31']], times: [[a, 3], [b, 2]] })
+    expect(all.by_name.find((item) => item.name === IV)).toEqual({ name: IV, held: 1, attendance: 1, average: 1, dates: [['2026-05-31', 1, '13:30']], incomplete: [] })
+    expect(all.by_name.find((item) => item.name === 'Ibadah Reguler V')).toMatchObject({ held: 2, attendance: 2 })
+    // Yang dipilih namanya: semua angkanya sejak tanggal itu.
+    const only = (from: string | null, to: string | null) => call<Report>('public.attendance_report($1, $2, $3, $4)', [SCOPE, from, to, [IV]])
+    expect(await only(null, null)).toMatchObject({ services: 1, attendance: 1, kids: 1, counted_from: [[IV, '2026-05-31']], times: [[a, 1]] })
+    expect(await only('2026-05-01', '2026-05-30')).toMatchObject({ services: 0, attendance: 0, by_name: [], counted_from: [[IV, '2026-05-31']] })
+    expect(await only('2026-06-01', null)).toMatchObject({ services: 0, counted_from: [] })
+    // Persen hadir setiap anak tidak berubah.
+    const days = await call<{ id: string; present: number; possible: number }[]>('public.kid_days_report($1)', [SCOPE])
+    expect(days.find((row) => row.id === b)).toMatchObject({ present: 2, possible: 2 })
+  })
+  it('LP-15 dua kegiatan bernama sama di satu tanggal memakai jam yang anaknya paling banyak', async () => {
+    const [a, b] = [await kid('Andi', '2026-11-02'), await kid('Budi', '2026-12-01')]
+    await service('Ibadah Sore', '2026-12-20', '16:30', [a, b])
+    await service('Ibadah Sore', '2026-12-20', '17:00', [])
+    expect((await report()).by_name).toMatchObject([{ held: 2, attendance: 2, dates: [['2026-12-20', 2, '16:30']] }])
+  })
   it('LP-1 dan LP-4 anak yang hadir di dua kegiatan sehari atau seminggu dihitung sekali', async () => {
     const [a, b, c] = [await kid('Andi', '2026-11-02'), await kid('Budi', '2026-12-01'), await kid('Citra', '2026-12-05')]
     await service('Ibadah Pagi', '2026-11-29', '09:00', [a])
@@ -59,17 +110,71 @@ describe('Laporan kehadiran', () => {
       average: 2,
       new_kids: 3,
       // Rabu dan Minggu berada di minggu yang sama.
-      weeks: [{ first: '2026-11-29', last: '2026-11-29', kids: 1 }, { first: '2026-12-16', last: '2026-12-20', kids: 3 }],
+      weeks: [{ first: '2026-11-29', last: '2026-11-29', kids: 1, missing: false }, { first: '2026-12-16', last: '2026-12-20', kids: 3, missing: false }],
       by_name: [
-        { name: 'Ibadah Pagi', held: 2, attendance: 4, average: 2 },
-        { name: 'Menara Doa', held: 1, attendance: 2, average: 2 },
-        { name: 'Ibadah Sore', held: 1, attendance: 1, average: 1 },
+        { name: 'Ibadah Pagi', held: 2, attendance: 4, average: 2, dates: [['2026-11-29', 1, '09:00'], ['2026-12-20', 3, '09:00']], incomplete: [] },
+        { name: 'Menara Doa', held: 1, attendance: 2, average: 2, dates: [['2026-12-16', 2, '18:00']], incomplete: [] },
+        { name: 'Ibadah Sore', held: 1, attendance: 1, average: 1, dates: [['2026-12-20', 1, '17:00']], incomplete: [] },
       ],
+      service_average: 1.8,
+      counted_from: [],
       registered: [{ month: '2026-11', kids: 1 }, { month: '2026-12', kids: 2 }],
+      scans: 0,
+      // LP-9: dua kegiatan di hari yang sama dihitung dua kali.
+      times: [[a, 4], [b, 2], [c, 1]],
+      former: [],
+      helpers: [],
     })
     expect(await report('2026-11-01', '2026-11-30')).toMatchObject({
       months: ['2026-12', '2026-11'], through: '2026-11-29', services: 1, attendance: 1, new_kids: 1, registered: [{ month: '2026-11', kids: 1 }],
     })
+  })
+  it('AN-9 menghapus anak tidak mengubah angka ibadahnya, dan namanya tetap terbaca', async () => {
+    const [a, b] = [await kid('Andi', '2026-11-02', `birth_date = '2017-01-02'`), await kid('Budi', '2026-12-01')]
+    await service('Ibadah Pagi', '2026-12-13', '09:00', [a, b])
+    await service('Ibadah Pagi', '2026-12-20', '09:00', [a])
+    const before = await report()
+    await t.as('superadmin', 'delete from public.kids where id = $1', [a])
+    const { new_kids: _, registered: __, ...same } = before
+    expect(await report()).toMatchObject({ ...same, former: [{ id: a, name: 'Andi', birth_date: '2017-01-02' }] })
+    // Hanya disebut kalau ia hadir di rentang yang dilihat.
+    expect(await report('2026-11-01', '2026-11-30')).toMatchObject({ former: [] })
+  })
+  it('LP-9 kali hadir dan cara absen mengikuti rentang dan nama kegiatannya', async () => {
+    const [a, b] = [await kid('Andi', '2026-11-02'), await kid('Budi', '2026-11-02')]
+    await service('Ibadah Pagi', '2026-12-06', '09:00', [a, b])
+    const last = await service('Ibadah Pagi', '2026-12-13', '09:00', [a])
+    await service('Ibadah Natal', '2026-12-13', '18:00', [b])
+    await t.db.query(`update public.attendance set method = 'Scan QR' where service_id = $1`, [last])
+    const only = (names: string[] | null, from = '2026-12-01') => call<Report>(`public.attendance_report($1, $2, null, $3)`, [SCOPE, from, names])
+    expect(await only(null)).toMatchObject({ scans: 1, times: [a, b].sort().map((id) => [id, 2]) })
+    expect(await only(['Ibadah Pagi'])).toMatchObject({ scans: 1, times: [[a, 2], [b, 1]] })
+    expect(await only(['Ibadah Natal'], '2026-12-13')).toMatchObject({ scans: 0, times: [[b, 1]] })
+  })
+  it.skipIf(arcadia)('LP-11 yang melayani diambil dari laporan yang ditandatangani, lalu dari jadwal yang terbit', async () => {
+    const helper = async (name: string) => (await t.db.query<{ id: string }>('insert into public.helpers (name) values ($1) returning id', [name])).rows[0]!.id
+    const [lina, kiki, dodi] = [await helper('Lina'), await helper('Kiki'), await helper('Dodi')]
+    const plan = (day: string, task: string, id: string) =>
+      t.db.query(`insert into public.roster_entries (row_id, day, helper_id) select r.id, $1, $3 from public.roster_rows r join public.roster_blocks b on b.id = r.block_id where b.name = 'Ibadah Reguler I' and r.name = $2`, [day, task, id])
+    for (const day of ['2026-11-29', '2026-12-06', '2026-12-13']) await plan(day, 'WL 1', lina)
+    // Dua tugas di satu ibadah dihitung sekali.
+    await plan('2026-12-06', 'WL 2', lina)
+    await plan('2026-12-06', 'Doper', lina)
+    await plan('2026-12-06', 'Doper', kiki)
+    await t.db.exec("insert into public.roster_publications (month, published_at) values ('2026-12-01', now())")
+    await service('Ibadah Reguler I', '2026-11-29', '07:30')
+    await service('Ibadah Reguler I', '2026-12-06', '07:30')
+    const signed = await service('Ibadah Reguler I', '2026-12-13', '07:30')
+    const helpers = async (who: Who = 'pembina', names: string[] | null = ['Ibadah Reguler I']) => (await call<Report>('public.attendance_report($1, null, null, $2)', [SCOPE, names], who)).helpers.map(({ name, times, tasks }) => [name, times, tasks])
+    // November belum diterbitkan, jadi tidak ikut.
+    expect(await helpers()).toEqual([['Lina', 2, ['WL', 'Doper']], ['Kiki', 1, ['Doper']]])
+    await t.db.query(
+      `insert into public.service_reports (service_id, status, version, content, updated_at, signed_at, signer) values ($1, 'ditandatangani', 1, $2, now(), now(), '{"name": "Lina"}')`,
+      [signed, JSON.stringify({ tasks: [{ name: 'WL 1', planned: [{ id: lina, name: 'Lina' }], served: [{ id: dodi, name: 'Dodi' }, { id: null, name: 'Tamu' }] }] })],
+    )
+    expect(await helpers()).toEqual([['Dodi', 1, ['WL']], ['Kiki', 1, ['Doper']], ['Lina', 1, ['Doper', 'WL']]])
+    expect(await helpers('pembina', null)).toEqual([])
+    expect(await helpers('stranger')).toEqual([])
   })
   it('LP-6 rentang tanggal dan nama kegiatan bisa dipilih bersamaan', async () => {
     const [a, b] = [await kid('Andi', '2026-11-02'), await kid('Budi', '2026-11-02')]

@@ -1,8 +1,9 @@
-import { Moon, Smartphone, Sun, Volume1, Volume2, type LucideIcon } from 'lucide-react'
+import { Volume1, Volume2 } from 'lucide-react'
 import { useId, type CSSProperties, type ReactNode } from 'react'
+import { Felt, type FeltName } from '../components/Felt'
 import { Page } from '../components/Page'
 import { Toggle } from '../components/form'
-import { Chip } from '../components/ui'
+import { Chip, QUIET } from '../components/ui'
 import { branch } from '../config/current'
 import { savePrefs, THEMES, TONE_SETS, useDevicePrefs, type Theme } from '../lib/device'
 import { canVibrate, play, type FeedbackKind } from '../lib/feedback'
@@ -12,45 +13,44 @@ import { Notices } from './SettingsNotices'
 const copy = text.settings
 
 export const Settings = () => (
-  <Page title={copy.title} width="2xl">
-    <div className="mt-2 space-y-4">
-      {branch.features.serviceSchedule && <Notices />}
-      <Appearance />
+  <Page title={copy.title}>
+    <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+      <div className="grid gap-5">
+        {branch.features.serviceSchedule && <Notices />}
+        <Appearance />
+      </div>
       <Sound />
-      <p className="px-2 text-center text-[0.95rem] font-semibold text-muted">{copy.device}</p>
     </div>
+    <p className="mt-6 text-[0.95rem] text-muted">{copy.device}</p>
   </Page>
 )
 
 export function Group({ title, children }: { title: string; children: ReactNode }) {
   const id = useId()
   return (
-    <section aria-labelledby={id} className="card p-5">
-      <h2 id={id} className="mb-3 text-xl leading-tight">{title}</h2>
+    <section aria-labelledby={id} className="card p-5 sm:p-6">
+      <h2 id={id} className="mb-4 text-lg leading-tight">{title}</h2>
       {children}
     </section>
   )
 }
 
-const THEME_ICON: Record<Theme, LucideIcon> = { auto: Smartphone, light: Sun, dark: Moon }
+const THEME_ICON: Record<Theme, FeltName> = { light: 'sun', dark: 'moon', device: 'phone' }
 function Appearance() {
   const { theme } = useDevicePrefs()
   return (
     <Group title={copy.theme.title}>
-      <div role="radiogroup" aria-label={copy.theme.title} className="grid grid-cols-3 gap-2.5">
-        {THEMES.map((id) => {
-          const Icon = THEME_ICON[id]
-          return (
-            <label
-              key={id}
-              className="flex min-h-22 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-line text-center leading-tight font-bold text-muted has-checked:border-primary has-checked:bg-primary-soft has-checked:text-primary has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-primary"
-            >
-              <input type="radio" name="tampilan" checked={theme === id} onChange={() => savePrefs({ theme: id })} className="sr-only" />
-              <Icon size={26} strokeWidth={2.6} aria-hidden="true" />
-              {copy.theme.names[id]}
-            </label>
-          )
-        })}
+      <div role="radiogroup" aria-label={copy.theme.title} className="grid grid-cols-3 gap-2.5 max-[359px]:gap-1.5">
+        {THEMES.map((id) => (
+          <label
+            key={id}
+            className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-3xl border-2 border-outline bg-field px-2.5 pt-3.5 pb-3 text-center leading-tight font-bold max-[359px]:px-1 max-[359px]:text-[0.8rem] has-checked:border-primary has-checked:text-primary has-checked:ring-1 has-checked:ring-primary has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-primary"
+          >
+            <input type="radio" name="tampilan" checked={theme === id} onChange={() => savePrefs({ theme: id })} className="sr-only" />
+            <Felt name={THEME_ICON[id]} className="size-12" />
+            {copy.theme.names[id]}
+          </label>
+        ))}
       </div>
     </Group>
   )
@@ -65,7 +65,7 @@ function Sound() {
     <Group title={copy.sound.title}>
       <Toggle label={copy.sound.on} body={copy.sound.onBody} checked={sound} onChange={(next) => savePrefs({ sound: next })} />
       {sound && (
-        <div className="mt-4 space-y-4 border-t-2 border-line pt-4">
+        <div className="mt-5 space-y-6 border-t border-line pt-5">
           <div>
             <div className="flex justify-between font-bold">
               <label htmlFor={volumeId}>{copy.sound.volume}</label>
@@ -110,25 +110,16 @@ function Sound() {
             </div>
           </div>
           <div role="group" aria-label={copy.sound.try}>
-            <p className="mb-2 font-bold">{copy.sound.try}</p>
-            <div className="grid grid-cols-3 gap-2">
-              {KINDS.map((kind) => (
-                <button
-                  key={kind}
-                  type="button"
-                  onClick={() => play(kind, tone, heard)}
-                  className="flex min-h-14 items-center justify-center rounded-2xl border-2 border-line px-2 py-2 text-center leading-tight font-bold text-primary hover:border-primary/50 active:bg-primary-soft"
-                >
-                  {copy.sound.kinds[kind]}
-                </button>
-              ))}
+            <p className="font-bold">{copy.sound.try}</p>
+            <div className="my-2 flex flex-wrap gap-2">
+              {KINDS.map((kind) => <button key={kind} type="button" onClick={() => play(kind, tone, heard)} className={QUIET}>{copy.sound.kinds[kind]}</button>)}
             </div>
-            <p className="mt-2 text-[0.95rem] text-muted">{copy.sound.silent}</p>
+            <p className="text-[0.95rem] leading-snug text-muted">{copy.sound.silent}</p>
           </div>
         </div>
       )}
       {canVibrate() && (
-        <div className="mt-4 border-t-2 border-line pt-4">
+        <div className="mt-4 border-t border-line pt-4">
           <Toggle label={copy.sound.vibrate} checked={vibrate} onChange={(next) => savePrefs({ vibrate: next })} />
         </div>
       )}

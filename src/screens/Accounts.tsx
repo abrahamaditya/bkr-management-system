@@ -1,18 +1,22 @@
-import { ChevronRight, LockKeyhole, ShieldCheck } from 'lucide-react'
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { LockKeyhole, ShieldCheck } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Loaded, useToast } from '../components/data'
 import { ListBar, ListCount, NoMatch, useList } from '../components/filter'
-import { ErrorNote, Field, FormPage, NameField, SaveBar } from '../components/form'
+import { CalledName, Searched } from '../components/Highlight'
+import { EntryForm, ErrorNote, Field, FormPage, NameField, useLeave } from '../components/form'
+import { Blank } from '../components/Frame'
 import { Page } from '../components/Page'
 import { Select, type Option } from '../components/picker'
-import { Avatar, Button, keyStyle, Sheet } from '../components/ui'
+import { LinkRow, Rows } from '../components/rows'
+import { Avatar, Button, Dismiss, keyStyle, Sheet } from '../components/ui'
 import { branch } from '../config/current'
 import type { Account, HelperRecord } from '../data/api'
 import { useAction } from '../data/provider'
 import { useAccounts, useHelpers } from '../data/roster'
 import { useLeads, useReportPosts } from '../data/service-report'
 import { likelyHelpers, type Role } from '../domain/account'
+import { calledAs } from '../domain/helper'
 import { ACCOUNT_FIELDS, ACCOUNT_SORTS, type NamedAccount } from '../domain/lists'
 import { formatMediumDate, jakartaDate } from '../domain/time'
 import { text } from '../text/id'
@@ -43,13 +47,15 @@ function List({ accounts }: { accounts: Account[] }) {
   const active = (role: Role) => shown.filter((item) => item.status === 'aktif' && item.role === role)
   return (
     <>
-      <ListBar tools={tools} count={copy.count} search={copy.searchLabel} quick="status" />
+      <ListBar tools={tools} count={copy.count} search={copy.searchLabel} />
       <ListCount tools={tools} count={copy.count} />
       {shown.length === 0 && <NoMatch tools={tools}>{copy.empty}</NoMatch>}
+      <Searched query={tools.search}>
       <Group title={copy.waiting} accounts={shown.filter((item) => item.status === 'menunggu')} urgent />
       <Group title={copy.superadmin} accounts={active('superadmin')} />
       <Group title={copy.pembina} accounts={active('pembina')} />
       <Group title={copy.closed} accounts={shown.filter((item) => item.status === 'nonaktif')} />
+      </Searched>
     </>
   )
 }
@@ -57,28 +63,19 @@ function List({ accounts }: { accounts: Account[] }) {
 function Group({ title, accounts, urgent = false }: { title: (n: number) => string; accounts: Account[]; urgent?: boolean }) {
   if (accounts.length === 0) return null
   return (
-    <section aria-label={title(accounts.length)} className={`mt-6 ${urgent ? 'rounded-3xl bg-warn-soft p-3' : ''}`}>
-      <h2 className={`mb-2 text-xl ${urgent ? 'px-1 text-warn' : ''}`}>{title(accounts.length)}</h2>
-      <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+    <section aria-label={title(accounts.length)} className="mt-10 first-of-type:mt-3">
+      <h2 className={`mb-3 text-lg leading-tight ${urgent ? 'text-warn' : ''}`}>{title(accounts.length)}</h2>
+      <Rows>
         {accounts.map((account) => (
-          <li key={account.id} className="card">
-            <Link to={`/akun/${account.id}`} className="flex items-center gap-3 p-3">
-              <Avatar id={account.id} name={account.fullName} />
-              <span className="min-w-0 flex-1">
-                <span className="line-clamp-2 text-lg leading-tight font-extrabold">{account.fullName}</span>
-                <span className="block text-muted">
-                  {account.me
-                    ? copy.mine
-                    : account.status === 'menunggu'
-                      ? copy.asked(formatMediumDate(jakartaDate(new Date(account.requestedAt))))
-                      : text.account.kak(account.nickname)}
-                </span>
-              </span>
-              <ChevronRight size={22} strokeWidth={3} aria-hidden="true" className="shrink-0 text-muted" />
-            </Link>
-          </li>
+          <LinkRow key={account.id} to={`/akun/${account.id}`} lead={<Avatar id={account.id} name={account.fullName} size={44} />} title={account.fullName}>
+            {account.me
+              ? copy.mine
+              : account.status === 'menunggu'
+                ? copy.asked(formatMediumDate(jakartaDate(new Date(account.requestedAt))))
+                : <CalledName>{account.nickname}</CalledName>}
+          </LinkRow>
         ))}
-      </ul>
+      </Rows>
     </section>
   )
 }
@@ -88,15 +85,15 @@ export function AccountDetail() {
   const accounts = useAccounts()
   const helpers = useHelpers()
   return (
-    <Loaded query={accounts}>
+    <Loaded page query={accounts}>
       {(all) => {
         const account = all.find((item) => item.id === accountId)
         if (!account)
           return (
-            <div className="px-6 pt-20 text-center">
-              <h1 className="text-2xl">{copy.notFound}</h1>
+            <Blank>
+              <h1 className="text-2xl leading-tight">{copy.notFound}</h1>
               <Link to="/akun" className="key mt-5" style={keyStyle('primary')}>{text.back}</Link>
-            </div>
+            </Blank>
           )
         const taken = new Set(all.filter((item) => item.id !== account.id).map((item) => item.helperId))
         return (
@@ -128,12 +125,12 @@ function Bio({ account }: { account: Account }) {
     [copy.email, account.email],
   ]
   return (
-    <section aria-label={copy.bio} className="card px-5 py-2">
-      <dl className="divide-y-2 divide-line">
+    <section aria-label={copy.bio} className="card px-4 py-1 sm:px-5">
+      <dl className="divide-y divide-line">
         {rows.map(([label, value]) => (
           <div key={label} className="flex flex-wrap justify-between gap-x-6 py-2.5">
-            <dt className="shrink-0 font-semibold text-muted">{label}</dt>
-            <dd className="ml-auto max-w-full text-right font-extrabold break-words">{value}</dd>
+            <dt className="shrink-0 text-muted">{label}</dt>
+            <dd className="ml-auto max-w-full text-right font-bold break-words">{value}</dd>
           </div>
         ))}
       </dl>
@@ -145,9 +142,9 @@ function Bio({ account }: { account: Account }) {
 function LeadNote({ helperId }: { helperId: string }) {
   const leads = useLeads()(helperId)
   if (leads.length === 0) return null
-  const posts = leads.map(({ post, service }) => text.reportPosts.postIn(text.serviceReport.signerPosts[post], service)).join(', ')
+  const posts = leads.map(({ post, service }) => text.reportPosts.postIn(text.serviceReport.posts[post], service)).join(', ')
   return (
-    <p className="mt-3 flex items-start gap-2 rounded-2xl bg-primary-soft px-3 py-2.5 leading-snug font-bold text-primary">
+    <p className="mt-2 flex items-start gap-2 leading-snug font-bold text-primary">
       <ShieldCheck size={20} strokeWidth={2.6} aria-hidden="true" className="mt-px shrink-0" />
       {copy.leads(posts)}
     </p>
@@ -168,8 +165,10 @@ function Settings({ account, free, names }: { account: Account; free: HelperReco
   const toast = useToast()
   const likely = likelyHelpers(account, free)
   const [role, setRole] = useState<Role>(account.role)
-  const [helper, setHelper] = useState(() => firstChoice(account, likely))
-  const [helperName, setHelperName] = useState(() => (names.includes(account.nickname.toLowerCase()) ? account.fullName : account.nickname))
+  const [firstHelper] = useState(() => firstChoice(account, likely))
+  const [helper, setHelper] = useState(firstHelper)
+  const [firstName] = useState(() => (names.includes(account.nickname.toLowerCase()) ? account.fullName : account.nickname))
+  const [helperName, setHelperName] = useState(firstName)
   const [checked, setChecked] = useState(false)
   const save = useAction((api, helperId: string | null) =>
     pending ? api.approveAccount(account.id, role, helperId, helperId ? null : helperName.trim()) : api.changeAccount(account.id, role, helperId),
@@ -178,40 +177,46 @@ function Settings({ account, free, names }: { account: Account; free: HelperReco
   const nameError = pending && helper === NEW && helperName.trim() === '' ? copy.helperNameMissing : null
   const unchanged = !pending && role === account.role && helper === (account.helperId ?? '')
 
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    setChecked(true)
-    if (helperError || nameError || save.isPending) return
-    save.mutate(helper === NEW || helper === '' ? null : helper, {
-      onSuccess: () => {
-        toast(pending ? copy.approved(account.nickname) : text.saved)
-        navigate('/akun', { replace: true })
-      },
-    })
-  }
-
   const others = free.filter((item) => !likely.some((match) => match.helper.id === item.id))
-  const option = (group: string) => (item: HelperRecord): Option => ({ value: item.id, label: item.name, group, hint: item.active ? undefined : text.helpers.inactive })
+  const option = (group: string) => (item: HelperRecord): Option => ({ value: item.id, label: item.name, called: calledAs(item), group, hint: item.active ? undefined : text.helpers.inactive })
   const options: Option[] = [
     pending ? { value: NEW, label: copy.newHelper } : { value: '', label: copy.noHelper },
     ...likely.map((match) => option(copy.likely)(match.helper)),
     ...others.map(option(copy.others)),
   ]
   return (
-    <form noValidate onSubmit={submit}>
-      <div className="card mt-4 space-y-6 p-5">
+    <EntryForm
+      unsaved={role !== account.role || helper !== firstHelper || (helper === NEW && helperName !== firstName)}
+      invalid={Boolean(helperError ?? nameError)}
+      saving={save.isPending}
+      unchanged={unchanged}
+      error={save.error}
+      tone={pending ? 'success' : 'primary'}
+      label={pending ? copy.approve : text.save}
+      savingLabel={pending ? copy.approving : text.saving}
+      onCheck={() => setChecked(true)}
+      onSave={(leave) =>
+        save.mutate(helper === NEW || helper === '' ? null : helper, {
+          onSuccess: () => {
+            toast(pending ? copy.approved(account.nickname) : text.saved)
+            leave(() => navigate('/akun', { replace: true }))
+          },
+        })
+      }
+    >
+      <div className="card mt-4 space-y-5 p-5 sm:p-6">
         <fieldset disabled={account.me}>
-          <legend className="mb-2 font-bold">{copy.role}</legend>
-          <div className="grid gap-2.5">
+          <legend className="mb-1 font-bold">{copy.role}</legend>
+          <div className="divide-y divide-line">
             {ROLES.map((item) => (
               <label
                 key={item}
-                className="flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-line px-4 py-3 has-checked:border-primary has-checked:bg-primary-soft has-disabled:cursor-not-allowed"
+                className="flex min-h-14 cursor-pointer items-center gap-3 py-2.5 has-disabled:cursor-not-allowed"
               >
-                <input type="radio" name="peran" value={item} checked={role === item} onChange={() => setRole(item)} className="size-5 shrink-0 accent-primary" />
+                <input type="radio" name="peran" value={item} checked={role === item} onChange={() => setRole(item)} className="size-6 shrink-0 accent-primary" />
                 <span>
-                  <span className="block text-lg leading-tight font-extrabold">{text.account.roles[item]}</span>
-                  <span className="block leading-snug text-muted">
+                  <span className="block row-title">{text.account.roles[item]}</span>
+                  <span className="block text-[0.95rem] leading-snug text-muted">
                     {copy.roleBody[item === 'superadmin' && branch.features.serviceSchedule ? 'superadminRoster' : item]}
                   </span>
                 </span>
@@ -242,6 +247,7 @@ function Settings({ account, free, names }: { account: Account; free: HelperReco
         {pending && helper === NEW && (
           <NameField
             label={copy.helperName}
+            placeholder={text.examples.helper}
             value={helperName}
             onValue={setHelperName}
             error={checked ? nameError : null}
@@ -250,14 +256,7 @@ function Settings({ account, free, names }: { account: Account; free: HelperReco
         )}
       </div>
       {!account.me && <Close account={account} />}
-      <SaveBar>
-        <ErrorNote error={save.error} className="mb-3" />
-        {checked && (helperError ?? nameError) && <p className="mb-2 text-center font-bold text-danger">{helperError ?? nameError}</p>}
-        <Button type="submit" tone={pending ? 'success' : 'primary'} disabled={save.isPending || unchanged} className="w-full">
-          {pending ? (save.isPending ? copy.approving : copy.approve) : save.isPending ? text.saving : text.save}
-        </Button>
-      </SaveBar>
-    </form>
+    </EntryForm>
   )
 }
 
@@ -266,6 +265,7 @@ function Close({ account }: { account: Account }) {
   const [asking, setAsking] = useState(false)
   const navigate = useNavigate()
   const toast = useToast()
+  const leave = useLeave()
   const close = useAction((api, id: string) => api.setAccountOpen(id, false))
   const hide = () => {
     setAsking(false)
@@ -273,7 +273,7 @@ function Close({ account }: { account: Account }) {
   }
   const label = pending ? copy.reject : copy.close
   return (
-    <div className="mt-4 flex justify-center">
+    <div className="mt-4 flex justify-center sm:justify-start">
       <button type="button" onClick={() => setAsking(true)} className="min-h-12 rounded-full px-5 font-bold text-danger hover:bg-danger-soft">{label}</button>
       {asking && (
         <Sheet title={(pending ? copy.rejectTitle : copy.closeTitle)(account.fullName)} onClose={hide}>
@@ -287,14 +287,14 @@ function Close({ account }: { account: Account }) {
                 close.mutate(account.id, {
                   onSuccess: () => {
                     toast(pending ? copy.rejected : copy.closedDone)
-                    navigate('/akun', { replace: true })
+                    leave(() => navigate('/akun', { replace: true }))
                   },
                 })
               }
             >
               {label}
             </Button>
-            <Button tone="plain" onClick={hide}>{text.cancel}</Button>
+            <Dismiss onClick={hide}>{text.cancel}</Dismiss>
           </div>
         </Sheet>
       )}

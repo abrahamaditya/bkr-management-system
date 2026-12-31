@@ -32,12 +32,15 @@ export default defineConfig(({ mode, command }) => {
   const pushWorker = `/push-sw.js?v=${createHash('sha256').update(readFileSync(`${import.meta.dirname}/public/push-sw.js`)).digest('hex').slice(0, 8)}`
   // Diisi oleh npm run docker:mdl dan docker:arcadia.
   const docker = process.env.SUPABASE_LOKAL
-  const realData = loadEnv(mode, import.meta.dirname, 'DATA_ASLI').DATA_ASLI
+  // Hanya untuk server dev. Hasil build tidak pernah tahu ada data ekspor.
+  const realData = command === 'serve' ? loadEnv(mode, import.meta.dirname, 'DATA_ASLI').DATA_ASLI : undefined
 
   return {
     define: { __BRANCH__: JSON.stringify(branch.id), 'import.meta.env.VITE_REAL_COPY': JSON.stringify(realData ? 'ya' : '') },
-    // Cache terpisah supaya server Arcadia dan MDL bisa jalan bersamaan.
-    cacheDir: `node_modules/.vite-${branch.id}`,
+    // Cache terpisah supaya server Arcadia, MDL, dan server data contoh bisa jalan bersamaan. Kalau berbagi, pustakanya saling menimpa dan halaman yang sedang terbuka galat.
+    cacheDir: `node_modules/.vite-${branch.id}${realData ? '' : '-contoh'}`,
+    // Hasil build bukan bagian dari halaman yang sedang dibuka, jadi tidak perlu memuat ulang browser.
+    server: { watch: { ignored: ['**/dist/**'] } },
     resolve: { alias: Object.fromEntries(['html2canvas', 'dompurify', 'canvg'].map((name) => [name, `${import.meta.dirname}/src/lib/unused.ts`])) },
     build: { outDir: `dist/${branch.id}`, emptyOutDir: true },
     plugins: [
@@ -69,7 +72,7 @@ export default defineConfig(({ mode, command }) => {
           // Pembaca QR (.wasm) hanya dipasang di cabang yang memakai scan.
           globPatterns: [`**/*.{js,css,html,woff2,svg,webp${branch.features.scan ? ',wasm' : ''}}`],
           // Hanya dipakai superadmin saat mencetak, jadi tidak ikut dipasang di HP petugas.
-          globIgnores: ['**/zxing_writer*.wasm', 'push-sw.js'],
+          globIgnores: ['**/zxing_writer*.wasm', '**/kartu-*.webp', 'push-sw.js'],
           importScripts: branch.features.serviceSchedule ? [pushWorker] : [],
           navigateFallback: '/index.html',
         },

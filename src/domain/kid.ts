@@ -27,6 +27,9 @@ export const NO_GROUP = 'tanpa-grup'
 export const cardStatus = (kid: { cardPrinted: boolean; cardDelivered: boolean }): CardFilter =>
   kid.cardDelivered ? 'sudah-diambil' : kid.cardPrinted ? 'belum-diambil' : 'belum-dicetak'
 
+/** AB-13. Anak yang sekali datang tidak ditanyai lagi (AN-18). */
+export const lacksData = (kid: { completeness: Completeness; oneTime: boolean }) => kid.completeness === 'kurang' && !kid.oneTime
+
 const words = (name: string) =>
   name
     .normalize('NFD')

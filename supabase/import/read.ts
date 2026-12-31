@@ -2,6 +2,10 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { BranchId } from '../../src/config/branch.ts'
+import { dropKids, type Dropped, type OldDrop } from './drop.ts'
+import { mergeKids, type Merged, type OldMerge } from './merge.ts'
+import { splitParents, type OldParents, type Parents } from './parents.ts'
+import { tidyKids, type OldTidy, type Tidied } from './tidy.ts'
 
 export interface OldAttendance {
   method: string
@@ -23,6 +27,8 @@ export interface OldKid {
   address?: string | null
   mobile?: string | null
   parents?: string | null
+  /** Pembagian parents menurut orang-tua.json. */
+  split?: Parents
   school?: string | null
   grade?: string | null
   groupClass?: string | null
@@ -39,6 +45,29 @@ export interface OldService {
   period?: string | null
   attendance: (OldAttendance & { kidId: string })[]
 }
+export type OldReason = 'hilang' | 'rusak' | 'salah_nama'
+/** Satu batch kartu dari Google Sheets. Sebab hanya ada kalau kartunya dicetak ulang dan alasannya tercatat. */
+export interface OldBatch {
+  number: number
+  /** Tanggal selesai dicetak, YYYY-MM-DD. */
+  printedOn: string
+  /** was: ID yang tertulis di kartunya, kalau data dobelnya sudah digabung ke id. */
+  kids: { id: string; reason?: OldReason; was?: string }[]
+}
+/** Satu kakak di pembina.json. Tidak ada di Firestore, jadi filenya boleh tidak ada. */
+export interface OldHelper {
+  name: string
+  /** Tanpa "Kak". */
+  nickname?: string
+  birthDate?: string
+  /** Hanya MDL. Namanya harus sama dengan pasukan di format jadwal. */
+  teams?: string[]
+  /** PB-8, hanya MDL. 'Belum' di kom dan cool berarti belum ikut. */
+  standing?: 'pembina' | 'asisten' | 'aktivis'
+  kom?: string
+  baptized?: boolean
+  cool?: string
+}
 export interface OldData {
   branch: BranchId
   /** Tanggal ekspor, YYYY-MM-DD. */
@@ -49,7 +78,21 @@ export interface OldData {
   others: { serviceId: string; kidId: string }[]
   /** Kosong untuk MDL. */
   periods: { all: string[]; closedAt: string } | null
+  /** Isi batch-kartu.json. Tidak ada di Firestore, jadi boleh kosong. */
+  batches?: OldBatch[]
+  /** Data dobel yang sudah digabung menurut gabung-anak.json. */
+  merged?: Merged[]
+  /** Isian yang penulisannya dirapikan menurut rapikan-anak.json. */
+  tidied?: Tidied[]
+  /** Anak yang diputuskan dihapus menurut hapus-anak.json. */
+  dropped?: Dropped[]
+  /** Isi kehadiran-tidak-lengkap.json: ID kegiatan lama dan "tanggal jam nama"-nya. */
+  incomplete?: Record<string, string>
+  helpers?: OldHelper[]
+  /** Hanya untuk server dev: nama pembina yang dipakai akun contohnya. Tidak ikut dipindahkan. */
+  localAccounts?: LocalAccounts
 }
+export type LocalAccounts = Partial<Record<'pembina' | 'superadmin', string>>
 
 const SOURCE: Record<BranchId, { folder: string; project: string }> = {
   arcadia: { folder: 'Arcadia', project: 'absensi-bkr-arcadia-prod' },
@@ -78,5 +121,22 @@ export async function readExport(root: string, branch: BranchId): Promise<OldDat
     periods = { all: config.allPeriods, closedAt: config.updatedAt }
   }
   const exportedOn = new Date(exported * 1000).toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' })
-  return { branch, exportedOn, kids, services, others, periods }
+  const batches = files.includes('batch-kartu.json')
+    ? (JSON.parse(await readFile(join(root, folder, 'batch-kartu.json'), 'utf8')) as { batches: OldBatch[] }).batches
+    : undefined
+  const decided = async <T>(file: string) => (files.includes(file) ? (JSON.parse(await readFile(join(root, folder, file), 'utf8')) as T) : undefined)
+  let old: OldData = { branch, exportedOn, kids, services, others, periods, batches }
+  const merge = await decided<{ merges: OldMerge[] }>('gabung-anak.json')
+  if (merge) old = mergeKids(old, merge.merges)
+  // Yang dirapikan isian setelah digabung, jadi urutannya tidak boleh dibalik.
+  const tidy = await decided<{ kids: OldTidy }>('rapikan-anak.json')
+  if (tidy) old = tidyKids(old, tidy.kids)
+  const parents = await decided<{ kids: OldParents }>('orang-tua.json')
+  if (parents) old = splitParents(old, parents.kids)
+  const incomplete = await decided<{ services: Record<string, string> }>('kehadiran-tidak-lengkap.json')
+  if (incomplete) old = { ...old, incomplete: incomplete.services }
+  const helpers = await decided<{ helpers: OldHelper[]; localAccounts?: LocalAccounts }>('pembina.json')
+  if (helpers) old = { ...old, helpers: helpers.helpers, localAccounts: helpers.localAccounts }
+  const drop = await decided<{ kids: OldDrop }>('hapus-anak.json')
+  return drop ? dropKids(old, drop.kids) : old
 }

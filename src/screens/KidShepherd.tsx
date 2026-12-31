@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { Loaded, useToast } from '../components/data'
 import { ErrorNote, Field } from '../components/form'
 import { Select } from '../components/picker'
-import { Button, Sheet } from '../components/ui'
+import { Button, Dismiss, QUIET, Sheet } from '../components/ui'
 import type { Shepherd } from '../data/api'
 import { useShepherds } from '../data/flock'
 import { useAction } from '../data/provider'
 import { useHelpers } from '../data/roster'
+import { calledAs } from '../domain/helper'
 import { text } from '../text/id'
 import { KidShepherdHistory } from './ShepherdHistory'
 
@@ -16,15 +17,17 @@ const copy = text.flock
 export function KidShepherd({ kid }: { kid: { id: string; name: string } }) {
   const [open, setOpen] = useState(false)
   return (
-    <section aria-label={copy.shepherd} className="card p-5">
-      <h2 className="text-xl">{copy.shepherd}</h2>
+    <section aria-label={copy.shepherd} className="card p-5 sm:p-6">
+      <h2 className="text-lg">{copy.shepherd}</h2>
       <Loaded query={useShepherds()}>
         {(pairs) => {
           const current = pairs.find((pair) => pair.kidId === kid.id) ?? null
           return (
             <>
-              <p className={`text-lg font-bold ${current ? '' : 'text-warn'}`}>{current?.helperName ?? copy.noShepherd}</p>
-              <Button tone="plain" className="mt-3 text-base" onClick={() => setOpen(true)}>{current ? copy.change : copy.pick}</Button>
+              <div className="mt-3 flex items-center justify-between gap-3">
+                <p className={`min-w-0 text-lg leading-snug font-bold wrap-break-word ${current ? '' : 'text-warn'}`}>{current?.helperName ?? copy.noShepherd}</p>
+                <button type="button" className={`${QUIET} shrink-0`} onClick={() => setOpen(true)}>{current ? copy.change : copy.pick}</button>
+              </div>
               {open && <Picker kid={kid} current={current} onClose={() => setOpen(false)} />}
             </>
           )
@@ -51,7 +54,7 @@ function Picker({ kid, current, onClose }: { kid: { id: string; name: string }; 
                 <Select
                   {...props}
                   label={copy.columns.helper}
-                  options={[{ value: '', label: copy.noShepherd }, ...helpers.map((helper) => ({ value: helper.id, label: helper.name, hint: helper.active ? undefined : text.helpers.inactive }))]}
+                  options={[{ value: '', label: copy.noShepherd }, ...helpers.map((helper) => ({ value: helper.id, label: helper.name, called: calledAs(helper), hint: helper.active ? undefined : text.helpers.inactive }))]}
                   value={chosen}
                   onChange={setChosen}
                 />
@@ -75,7 +78,7 @@ function Picker({ kid, current, onClose }: { kid: { id: string; name: string }; 
         >
           {save.isPending ? text.saving : text.save}
         </Button>
-        <Button tone="plain" onClick={onClose}>{text.cancel}</Button>
+        <Dismiss onClick={onClose}>{text.cancel}</Dismiss>
       </div>
     </Sheet>
   )

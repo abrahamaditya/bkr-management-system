@@ -1,273 +1,267 @@
-import { useMutation } from '@tanstack/react-query'
-import { Download, FileSpreadsheet, FileText } from 'lucide-react'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { useEffect, useMemo, useRef } from 'react'
+import { useSearchParams } from 'react-router'
 import { useSession } from '../auth/session'
-import { KidTrio } from '../components/Art'
-import { Chart } from '../components/charts'
 import { Loaded, ScopePicker } from '../components/data'
-import { FilterBar, NoMatch, useFilters, type FilterTools } from '../components/filter'
-import { ErrorNote } from '../components/form'
-import { LongList } from '../components/LongList'
+import { FilterBar, useFilters, type FilterTools } from '../components/filter'
 import { Page } from '../components/Page'
-import { Button, Chip, ChipRow, KeepPeriod, keyStyle, Sheet } from '../components/ui'
+import { Select } from '../components/picker'
+import { serviceLook } from '../components/serviceLook'
+import { ServiceTile } from '../components/ServiceTile'
+import { Tabs } from '../components/ui'
 import { branch } from '../config/current'
-import { AppError, type AttendanceReport, type ReportFilter, type ServiceReportRow } from '../data/api'
+import type { ReportFilter } from '../data/api'
 import { useData, useKids } from '../data/provider'
-import { useAttendanceReport, usePointsReport } from '../data/report'
+import { useAttendanceReport, useFollowUp, usePointsReport, useRecapSources } from '../data/report'
 import { useReportRows } from '../data/service-report'
 import { describeValue, joinRange, splitRange, type FilterField } from '../domain/filter'
-import { rupiah } from '../domain/payments'
 import { monthRange } from '../domain/report'
-import { formatLongDate, formatMediumDate } from '../domain/time'
-import { saveFile } from '../lib/download'
-import { attendanceSections, attendanceStats, kidsPart, kidsTable, monthName, pointsPart, reportsIn, serviceReportsPart, type Part, type ReportFile, type Stat } from '../report/content'
+import { formatMediumDate } from '../domain/time'
+import { attendancePart, specialPart, splitServices, type AttendanceView, type Has } from '../report/attendance'
+import { cardsPart } from '../report/card-recap'
+import { attentionSection, FOLLOW_UPS, kidsPart, monthName, pointsPart, reportsIn, serviceReportsPart, type FollowUpId, type Part } from '../report/content'
+import { helpersPart } from '../report/helpers'
 import { text } from '../text/id'
-import { statusLook } from './ServiceReport'
+import { Details } from './ReportDetails'
+import { Downloads, type Draft } from './ReportDownloads'
+import { Nothing, Subjects, type Subject } from './ReportParts'
+import { FollowUpSheet } from './ReportPeople'
+import { Attendance, CardRecap, Helpers, PartView } from './ReportSubjects'
 
-const { points: hasPoints, groups, cards, serviceReport: hasReports } = branch.features
+const { points: hasPoints, groups, cards, scan, serviceReport: hasReports, serviceSchedule, followUp: hasFollowUp } = branch.features
+const HAS: Has = { branch: branch.id, scan, helpers: serviceSchedule, groups, cards }
 /** Periode Arcadia melewati pergantian tahun, jadi bulannya disebut dengan tahun. */
 const withYear = hasPoints
+const EVERYTHING: ReportFilter = { from: null, to: null, names: [] }
+const NO_NAMES: string[] = []
+const LIST_PARAM: Record<FollowUpId, string> = { never: 'belum-hadir', rare: 'di-bawah-50', cards: 'kartu' }
+
+type PartId = AttendanceView | 'laporan' | 'pembina' | 'kartu' | 'poin'
+interface SubjectParts extends Subject {
+  /** Lebih dari satu: pilihannya tampil di bawah kartunya. */
+  parts: { id: PartId; title: string }[]
+}
+const when = <T,>(shown: boolean, ...items: T[]) => (shown ? items : [])
+const { subjects, views } = text.report
+/** Setiap kartu menjawab satu hal: anaknya, ibadahnya, kakaknya, atau kartunya. */
+const SUBJECTS: SubjectParts[] = [
+  { title: subjects.anak, felt: 'kids', look: { tint: 'blue', puppet: 'curls' }, parts: [{ id: 'anak', title: subjects.anak }] },
+  {
+    title: subjects.ibadah,
+    felt: 'book',
+    look: { tint: 'amber', puppet: 'glasses' },
+    parts: [{ id: 'semua', title: views.semua }, { id: 'ibadah', title: views.ibadah }, { id: 'khusus', title: views.khusus }, ...when<{ id: PartId; title: string }>(hasReports, { id: 'laporan', title: text.serviceReport.title })],
+  },
+  ...when<SubjectParts>(serviceSchedule, { title: subjects.pembina, felt: 'helper', look: { tint: 'pink', puppet: 'long' }, parts: [{ id: 'pembina', title: subjects.pembina }] }),
+  ...when<SubjectParts>(cards, { title: subjects.kartu, felt: 'idcard', look: { tint: 'green', puppet: 'cap' }, parts: [{ id: 'kartu', title: subjects.kartu }] }),
+  ...when<SubjectParts>(hasPoints, { title: subjects.poin, felt: 'trophy', look: { tint: 'green', puppet: 'headband' }, parts: [{ id: 'poin', title: subjects.poin }] }),
+]
+const PARTS = SUBJECTS.flatMap((subject) => subject.parts.map(({ id }) => id))
+/** LP-6: yang mengikuti rentang tanggal dan nama kegiatan. Kartu adalah keadaan hari ini. */
+const RANGED: PartId[] = ['anak', 'semua', 'ibadah', 'khusus', 'laporan', 'pembina']
 
 /** LP-6: rentang dan kegiatannya kembali kosong setiap kali periode atau tahunnya diganti. */
 export function Report() {
   const { scope } = useData()
+  const [, setParams] = useSearchParams()
+  const last = useRef(scope)
+  useEffect(() => {
+    if (last.current === scope) return
+    last.current = scope
+    setParams((params) => without(params, 'tanggal', 'kegiatan', 'kali', 'kakak', 'daftar'), { replace: true })
+  }, [scope, setParams])
   return <ReportOf key={scope} scope={scope} />
+}
+
+function without(params: URLSearchParams, ...keys: string[]) {
+  const next = new URLSearchParams(params)
+  for (const key of keys) next.delete(key)
+  return next
 }
 
 function ReportOf({ scope }: { scope: string }) {
   const { today } = useData()
-  const [names, setNames] = useState<string[]>([])
-  const fields = useMemo<FilterField<never>[]>(
-    () => [
+  const { role } = useSession()
+  const [params, setParams] = useSearchParams()
+  const shown = PARTS.find((id) => id === params.get('bagian')) ?? 'anak'
+  const subject = SUBJECTS.find((item) => item.parts.some(({ id }) => id === shown))!
+  /** Kehadiran yang sedang dihitung. Di bagian lain angkanya tetap dari semua ibadah, untuk unduhan lengkap. */
+  const view = shown === 'ibadah' || shown === 'khusus' ? shown : 'semua'
+  const go = (changes: Record<string, string | null>) =>
+    setParams((old) => {
+      const next = without(old, 'kali', 'kakak', 'daftar')
+      for (const [key, value] of Object.entries(changes)) value === null ? next.delete(key) : next.set(key, value)
+      return next
+    }, { replace: true })
+  const show = (id: PartId) => go({ bagian: id === 'anak' ? null : id })
+
+  // Tanpa filter: menentukan bulan dan nama kegiatan yang bisa dipilih.
+  const base = useAttendanceReport(scope, 'semua', EVERYTHING)
+  const names = base.data?.names ?? NO_NAMES
+  const { regular, special } = useMemo(() => splitServices(names, branch.id), [names])
+  const service = regular.find((name) => name === params.get('ibadah')) ?? regular[0]
+  const fields = useMemo<FilterField<never>[]>(() => {
+    const choices = view === 'khusus' ? special : names
+    return [
       { key: 'tanggal', label: text.filter.fields.range, kind: 'date', of: () => null },
-      { key: 'kegiatan', label: text.filter.fields.service, kind: 'choice', choices: names.map((name) => ({ id: name, label: name, test: () => true })) },
-    ],
-    [names],
-  )
-  const tools = useFilters(fields, true)
+      // Per Ibadah memilih ibadahnya lewat gambar di atasnya.
+      ...(view === 'ibadah' ? [] : [{ key: 'kegiatan', label: text.report.columns.service, kind: 'choice', choices: choices.map((name) => ({ id: name, label: name, test: () => true })) } satisfies FilterField<never>]),
+    ]
+  }, [names, special, view])
+  const tools = useFilters(fields)
   const [from, to] = splitRange(tools.values.tanggal!)
-  const chosen = tools.values.kegiatan!
-  const filter: ReportFilter = { from: from || null, to: to || null, names: chosen }
-  const attendance = useAttendanceReport(scope, filter)
-  const known = attendance.data?.names
-  useEffect(() => {
-    if (known) setNames(known)
-  }, [known])
-  const range = tools.active === 0 ? null : fields.filter((field) => tools.values[field.key]!.length > 0).map((field) => describeValue(field, tools.values[field.key]!)).join('. ')
+  const chosen = tools.values.kegiatan ?? NO_NAMES
+  const wantedNames = view === 'ibadah' ? (service ? [service] : []) : view === 'khusus' && chosen.length === 0 ? special : chosen
+  const filter: ReportFilter = { from: from || null, to: to || null, names: wantedNames }
+  // LP-11 hanya menghitung ibadah yang disebut namanya.
+  const served: ReportFilter = { ...filter, names: chosen.length > 0 ? chosen : names }
+  // Tanpa nama, isinya akan menjadi semua ibadah.
+  const askable = view === 'semua' || wantedNames.length > 0
+  const attendance = useAttendanceReport(scope, view === 'ibadah' ? `ibadah ${service}` : view, filter, askable)
+
   const points = usePointsReport(scope)
   const kids = useKids(scope)
-  const about = useMemo(() => kids.data && kidsPart(kids.data, today, { groups, cards }), [kids.data, today])
-  const earned = hasPoints && points.data ? pointsPart(points.data, scope) : undefined
-
-  const { role } = useSession()
+  const followUp = useFollowUp(scope)
+  const list = FOLLOW_UPS.find((id) => LIST_PARAM[id] === params.get('daftar'))
   const reports = useReportRows(scope)
   const wanted = JSON.stringify(filter)
   const rows = useMemo(() => reports.data && reportsIn(reports.data, JSON.parse(wanted) as ReportFilter), [reports.data, wanted])
   const services = useMemo(() => rows && serviceReportsPart(rows, role === 'superadmin'), [rows, role])
+  const narrowed = tools.active > 0
+  const partOf = useMemo(() => {
+    const [report, all] = [attendance.data, kids.data]
+    if (!askable || !report || report.services === 0 || !all) return () => undefined
+    const attention = followUp.data ? attentionSection(followUp.data, narrowed ? text.report.wholeScope(text.scope.name(scope)) : undefined) : []
+    return (id: AttendanceView) => attendancePart(report, all, today, id, HAS, { chosen: chosen.length > 0, attention, narrowed, base: base.data })
+  }, [askable, base.data, attendance.data, kids.data, followUp.data, narrowed, scope, today, chosen.length])
+  const present = useMemo(() => (shown === 'anak' || shown === 'semua' || shown === 'ibadah' || shown === 'khusus' ? partOf(shown) : undefined), [partOf, shown])
 
-  const report = attendance.isPlaceholderData ? undefined : attendance.data
-  const file: ReportFile | null =
-    report && about && (earned || !hasPoints) && (services || !hasReports)
+  const range = [
+    text.report.file.scope(scope),
+    ...(view === 'ibadah' && service ? [service] : view === 'khusus' ? [views.khusus] : []),
+    ...fields.filter((field) => tools.values[field.key]!.length > 0).map((field) => describeValue(field, tools.values[field.key]!)),
+  ].join(', ')
+  const report = askable && !attendance.isPlaceholderData ? attendance.data : undefined
+  // LP-6: Per Ibadah dan Ibadah Khusus hanya mengunduh bagiannya. Halaman lain mengunduh rekap lengkap.
+  const whole = view === 'semua'
+  const sources = useRecapSources()
+  const parts = async (): Promise<Part[]> => {
+    const own = services && rows!.length > 0 ? [services] : []
+    const found = (...items: (Part | null | undefined)[]) => items.filter((item) => item != null)
+    if (!whole) return [...found(partOf(view)), ...own]
+    // Hanya MDL yang punya jadwal pelayanan dan kartu.
+    const more = serviceSchedule && cards ? await sources(scope, served) : null
+    return found(
+      partOf('anak') ?? kidsPart(kids.data!, today, HAS),
+      partOf('semua'),
+      ...(chosen.length === 0 ? [specialPart(report!, branch.id)] : []),
+      ...own,
+      more && helpersPart(more.report, more.helpers),
+      more && cardsPart(kids.data!, more.cards, more.payments, today),
+      points.data && pointsPart(points.data, scope),
+    )
+  }
+  const draft: Draft | null =
+    report && kids.data && (!whole || ((followUp.data || !hasFollowUp) && (points.data || !hasPoints))) && (services || !hasReports)
       ? {
           title: text.report.file.title(branch.name),
-          range: range ? `${text.report.file.scope(scope)}, ${range}` : text.report.file.scope(scope),
+          range,
+          about: whole ? text.report.whole(range) : range,
+          name: [scope, ...(view === 'ibadah' ? [service!] : view === 'khusus' ? [views.khusus] : [])].join(', '),
           through: report.through && formatMediumDate(report.through),
           made: formatMediumDate(today),
-          stats: attendanceStats(report),
-          parts: [
-            ...(report.services > 0 ? [{ title: text.report.attendanceTitle, sections: attendanceSections(report) }] : []),
-            ...(services && rows!.length > 0 ? [services] : []),
-            ...(earned ? [earned] : []),
-            about,
-          ],
+          times: report.times,
+          former: report.former,
+          parts,
         }
       : null
 
+  const months = base.data?.months ?? []
+  const { look } = subject
+  const open = (name: string) => go(regular.includes(name) ? { bagian: 'ibadah', ibadah: name } : { bagian: 'khusus', kegiatan: special.includes(name) ? name : null })
+  const openList = (id: FollowUpId) => go({ daftar: LIST_PARAM[id] })
   return (
-    <Page title={text.report.title} actions={<><ScopePicker /><Downloads file={file} scope={scope} filter={filter} /></>}>
-      <Loaded query={attendance}>{(data) => <Attendance data={data} scope={scope} tools={tools} stale={attendance.isPlaceholderData} />}</Loaded>
-      {hasReports && <Loaded query={reports}>{() => services && <PartView part={services} />}</Loaded>}
-      {rows && rows.length > 0 && <Details rows={rows} />}
-      {hasPoints && <Loaded query={points}>{(data) => <PartView part={pointsPart(data, scope)} />}</Loaded>}
-      <Loaded query={kids}>{() => about && <PartView part={about} />}</Loaded>
+    <Page title={text.report.title} actions={<><ScopePicker /><Downloads draft={draft} scope={scope} filter={filter} /></>}>
+      <Subjects items={SUBJECTS} chosen={subject} onChoose={(item) => item !== subject && show(item.parts[0]!.id)} />
+      {subject.parts.length > 1 && (
+        <div className="mb-5">
+          <Tabs label={text.report.services} items={subject.parts.map(({ id, title }) => ({ title, active: shown === id, onClick: () => show(id) }))} />
+        </div>
+      )}
+      {view === 'ibadah' && regular.length > 0 && (
+        <div role="group" aria-label={text.report.pickService} className={`mb-5 grid gap-2 ${regular.length > 4 ? 'grid-cols-2 min-[360px]:grid-cols-3 sm:grid-cols-4 xl:grid-cols-8' : 'auto-cols-fr grid-flow-col sm:max-w-xl'}`}>
+          {regular.map((name) => <ServiceTile key={name} small name={name} active={name === service} onClick={() => go({ ibadah: name })} />)}
+        </div>
+      )}
+      {RANGED.includes(shown) && askable && months.length > 0 && <Range tools={tools} months={months} empty={attendance.data?.services === 0} />}
+      {RANGED.includes(shown) && shown !== 'laporan' && (
+        <Loaded query={base}>
+          {() => months.length === 0 && shown === 'anak' ? (
+            <Loaded query={kids}>{(all) => <PartView id="anak" part={kidsPart(all, today, HAS, text.report.empty(text.scope.name(scope)))} look={look} />}</Loaded>
+          ) : months.length === 0 || !askable ? (
+            <Nothing title={(months.length === 0 ? text.report.empty : view === 'khusus' ? text.report.noSpecial : text.report.noRegular)(text.scope.name(scope))} />
+          ) : shown === 'pembina' ? (
+            <Helpers scope={scope} filter={served} look={look} about={range} reports={rows ?? []} />
+          ) : (
+            <Loaded query={attendance}>{(data) => (
+              <Loaded query={kids}>{(all) => (
+                <Loaded<unknown> query={shown === 'anak' && hasFollowUp ? followUp : kids}>{() => (
+                  <Attendance
+                    data={data}
+                    kids={all}
+                    part={present}
+                    view={shown as AttendanceView}
+                    look={shown === 'ibadah' ? serviceLook(service!) : look}
+                    about={range}
+                    tools={tools}
+                    stale={attendance.isPlaceholderData}
+                    onOpen={open}
+                    onList={openList}
+                  />
+                )}</Loaded>
+              )}</Loaded>
+            )}</Loaded>
+          )}
+        </Loaded>
+      )}
+      {shown === 'laporan' && (
+        <Loaded query={reports}>
+          {() => services && rows && (
+            <PartView
+              id="laporan"
+              part={services}
+              look={look}
+              details={rows.length > 0 ? { id: 'rincian', title: text.report.service.details, body: <Details rows={rows} /> } : undefined}
+              onPick={(name) => tools.set('kegiatan', [name])}
+            />
+          )}
+        </Loaded>
+      )}
+      {shown === 'poin' && <Loaded query={points}>{(data) => <PartView id="poin" part={pointsPart(data, scope)} look={look} />}</Loaded>}
+      {shown === 'kartu' && <Loaded query={kids}>{(all) => <CardRecap kids={all} look={look} onList={openList} />}</Loaded>}
+      {list && followUp.data && <FollowUpSheet key={list} id={list} data={followUp.data} scope={scope} onClose={() => go({ daftar: null })} />}
     </Page>
   )
 }
 
-function Attendance({ data, scope, tools, stale }: { data: AttendanceReport; scope: string; tools: FilterTools<never>; stale: boolean }) {
+/** Bulannya langsung bisa dipilih. Rentang lain dan nama kegiatan ada di Filter. */
+function Range({ tools, months, empty }: { tools: FilterTools<never>; months: string[]; empty: boolean }) {
+  const ranges = months.map((month) => ({ value: monthRange(month).from, label: monthName(month, withYear), range: joinRange(monthRange(month).from, monthRange(month).to) }))
   const chosen = tools.values.tanggal!
-  if (data.months.length === 0)
-    return (
-      <div className="flex flex-col items-center py-12 text-center">
-        <KidTrio className="w-52" />
-        <h2 className="mt-4 text-2xl"><KeepPeriod>{text.report.empty(text.scope.name(scope))}</KeepPeriod></h2>
-      </div>
-    )
   return (
-    <section aria-label={text.report.attendanceTitle} aria-busy={stale} className={`transition-opacity ${stale ? 'opacity-50' : ''}`}>
-      <h2 className="mt-3 text-xl leading-tight lg:text-2xl">{text.report.attendanceTitle}</h2>
-      {data.through && <p className="text-muted">{text.report.through(formatMediumDate(data.through))}</p>}
-      <div className="mt-3 grid gap-3">
-        {data.months.length > 1 && (
-          <ChipRow label={text.report.month}>
-            <Chip active={chosen.length === 0} onClick={() => tools.set('tanggal', [])}>{text.report.allMonths}</Chip>
-            {data.months.map((month) => {
-              const value = joinRange(monthRange(month).from, monthRange(month).to)
-              return <Chip key={month} active={chosen[0] === value[0]} onClick={() => tools.set('tanggal', value)}>{monthName(month, withYear)}</Chip>
-            })}
-          </ChipRow>
-        )}
-        <FilterBar tools={tools} done={data.services === 0 ? null : text.report.show} />
-      </div>
-      {data.services === 0 ? (
-        <NoMatch tools={tools}>{text.services.noMatch}</NoMatch>
-      ) : (
-        <>
-          <Stats stats={attendanceStats(data)} />
-          <Cards>
-            {attendanceSections(data).map((section) => (
-              <Card key={section.title} title={section.title} wide={section.kind === 'weeks'}>
-                <Chart section={section} />
-              </Card>
-            ))}
-          </Cards>
-        </>
-      )}
-    </section>
-  )
-}
-
-const PartView = ({ part }: { part: Part }) => (
-  <section aria-label={part.title}>
-    <h2 className="mt-10 text-xl leading-tight lg:text-2xl"><KeepPeriod>{part.title}</KeepPeriod></h2>
-    <p className="mt-1 text-muted">{part.note}</p>
-    {part.stats && part.stats.length > 0 && <Stats stats={part.stats} />}
-    <Cards>
-      {part.sections.filter((section) => section.kind !== 'table').map((section) => (
-        <Card key={section.title} title={section.title}>
-          <Chart section={section} />
-        </Card>
-      ))}
-    </Cards>
-  </section>
-)
-
-const Stats = ({ stats }: { stats: Stat[] }) => (
-  <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-    {stats.map((item) => (
-      <div key={item.label} className="card flex flex-col-reverse justify-end px-4 py-3 nth-5:col-span-2 lg:nth-5:col-span-4">
-        <dt className="leading-tight font-semibold text-muted">{item.label}</dt>
-        <dd className="font-display text-4xl leading-tight font-bold">{item.shown}</dd>
-      </div>
-    ))}
-  </dl>
-)
-
-/** Setiap laporan ditulis lengkap: angkanya, bedanya dengan aplikasi, dan siapa yang digantikan. */
-function Details({ rows }: { rows: ServiceReportRow[] }) {
-  const copy = text.report.service
-  return (
-    <section aria-label={copy.details} className="mt-4">
-      <h3 className="mb-2 text-lg leading-tight">{copy.details}</h3>
-      <ul className="card divide-y-2 divide-line overflow-hidden">
-        <LongList items={rows}>{(row) => {
-          const { icon: Icon, className } = statusLook(row.status)
-          const { numbers } = row
-          return (
-            <li key={row.serviceId}>
-              <Link to={`/kegiatan/${row.serviceId}/laporan`} className="block px-4 py-3 leading-snug hover:bg-canvas">
-                <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                  <span className="text-lg font-extrabold">{row.name}</span>
-                  <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-sm font-bold ${className}`}><Icon size={16} strokeWidth={2.8} aria-hidden="true" />{text.serviceReport.status[row.status]}</span>
-                </span>
-                <span className="block font-bold text-muted">{formatLongDate(row.date)}</span>
-                {numbers && (
-                  <>
-                    <span className="mt-1 block">{copy.facts(text.kids.count(numbers.kids), row.present, numbers.companions, numbers.helpers)}{numbers.hall !== null && `, ${copy.hallFact(numbers.hall)}`}.</span>
-                    {numbers.offering !== null && <span className="block font-bold">{copy.offeringFact(rupiah(numbers.offering))}</span>}
-                    {numbers.changes.length > 0 && (
-                      <span className="mt-1.5 block">
-                        <span className="block font-bold">{copy.changes}</span>
-                        {numbers.changes.map((change) => <span key={change.task} className="block text-muted">{copy.change(change.task, change.planned.join(', '), change.served.join(', '))}</span>)}
-                      </span>
-                    )}
-                  </>
-                )}
-              </Link>
-            </li>
-          )
-        }}</LongList>
-      </ul>
-    </section>
-  )
-}
-
-const Cards = ({ children }: { children: ReactNode }) => <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">{children}</div>
-const Card = ({ title, wide = false, children }: { title: string; wide?: boolean; children: ReactNode }) => (
-  <section aria-label={title} className={`card min-w-0 p-5 ${wide ? 'lg:col-span-2' : ''}`}>
-    <h3 className="mb-4 text-lg leading-tight">{title}</h3>
-    {children}
-  </section>
-)
-
-function Downloads({ file, scope, filter }: { file: ReportFile | null; scope: string; filter: ReportFilter }) {
-  const { api, today } = useData()
-  const kids = useKids(scope)
-  const [open, setOpen] = useState(false)
-  const make = useMutation<void, AppError, 'pdf' | 'xlsx'>({
-    mutationFn: async (kind) => {
-      if (!file || !kids.data) return
-      try {
-        const dates = filter.from || filter.to ? [filter.from ?? '', filter.to ?? ''].filter(Boolean).join(' sampai ') : scope
-        const name = `${file.title} ${dates}${filter.names.length > 0 ? `, ${filter.names.length} kegiatan` : ''}.${kind}`
-        if (kind === 'pdf') {
-          const { createPdf } = await import('../report/pdf')
-          const color = getComputedStyle(document.documentElement).getPropertyValue('--print').trim()
-          saveFile(createPdf(file, color || '#0b5fdb'), name)
-        } else {
-          const [{ createExcel }, days] = await Promise.all([import('../report/excel'), api.kidDays(scope, filter)])
-          saveFile(await createExcel(file, kidsTable(kids.data, days, today, groups)), name)
-        }
-      } catch (error) {
-        throw error instanceof AppError ? error : new AppError('unknown')
+    <FilterBar
+      tools={tools}
+      done={empty ? null : text.report.show}
+      lead={
+        months.length > 1 && (
+          <Select
+            label={text.report.month}
+            placeholder={chosen.length > 0 ? text.report.otherRange : undefined}
+            options={[{ value: '', label: text.report.allMonths }, ...ranges]}
+            value={chosen.length === 0 ? '' : (ranges.find((item) => item.range[0] === chosen[0])?.value ?? '-')}
+            onChange={(value) => tools.set('tanggal', ranges.find((item) => item.value === value)?.range ?? [])}
+          />
+        )
       }
-    },
-  })
-  const busy = make.isPending ? make.variables : null
-  return (
-    <>
-      <button
-        type="button"
-        aria-label={text.report.download}
-        disabled={!file}
-        onClick={() => {
-          make.reset()
-          setOpen(true)
-        }}
-        className="key size-12 shrink-0 p-0 sm:w-auto sm:px-5"
-        style={keyStyle('primary')}
-      >
-        <Download size={22} strokeWidth={3} aria-hidden="true" />
-        <span className="hidden sm:inline">{text.report.downloadShort}</span>
-      </button>
-      {open && file && (
-        <Sheet title={text.report.download} onClose={() => setOpen(false)}>
-          <p className="mt-1 text-lg text-muted">{file.range}</p>
-          <div className="mt-5 grid gap-3">
-            <Button tone="plain" disabled={make.isPending} onClick={() => make.mutate('pdf')}>
-              <FileText size={22} aria-hidden="true" />
-              {busy === 'pdf' ? text.report.making : text.report.pdf}
-            </Button>
-            <Button tone="plain" disabled={make.isPending} onClick={() => make.mutate('xlsx')}>
-              <FileSpreadsheet size={22} aria-hidden="true" />
-              {busy === 'xlsx' ? text.report.making : text.report.excel}
-            </Button>
-          </div>
-          <p className="mt-3 text-muted">{text.report.excelNote}</p>
-          <ErrorNote error={make.error} className="mt-3" />
-        </Sheet>
-      )}
-    </>
+    />
   )
 }

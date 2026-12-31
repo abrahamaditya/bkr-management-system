@@ -36,6 +36,20 @@ async function openSearch() {
 }
 
 describe('Absen saat internet putus', () => {
+  it('AB-15 absen susulan juga menunggu di HP, lalu tetap diterima', async () => {
+    await server.setClock('12:00')
+    const user = await server.openAs('pembina', `/absen/${serviceId}`)
+    await user.click(await screen.findByRole('button', { name: 'Absen Susulan' }))
+    await screen.findByRole('button', { name: /^Dominic Suryanto/ })
+    server.online = false
+    await user.click(row())
+    expect(row()).toHaveAttribute('aria-pressed', 'true')
+    expect(await saved()).toEqual([])
+    server.online = true
+    await reconnect()
+    await waitFor(async () => expect(await saved()).toEqual([{ method: 'Manual', at: '12:00' }]))
+    expect(queued()).toEqual([])
+  })
   it('langsung tercatat di HP, terkirim saat tersambung, dan memakai jam saat diabsen', async () => {
     const user = await openSearch()
     server.online = false
@@ -43,7 +57,7 @@ describe('Absen saat internet putus', () => {
     expect(row()).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByText('Hadir pukul 09.20')).toBeInTheDocument()
     expect(screen.getByText(new RegExp(`, ${START + 1} anak hadir`))).toBeInTheDocument()
-    expect(await screen.findByText('1 absen belum terkirim')).toBeInTheDocument()
+    expect(await screen.findByText('Tidak bisa tersambung. 1 absen belum terkirim')).toBeInTheDocument()
     expect(screen.getByText('Hadir pukul 09.20, belum terkirim')).toBeInTheDocument()
     expect(await saved()).toEqual([])
 
@@ -55,7 +69,7 @@ describe('Absen saat internet putus', () => {
     await reconnect()
     await waitFor(() => expect(queued()).toEqual([]))
     expect(await saved()).toEqual([{ method: 'Manual', at: '09:20' }])
-    await waitFor(() => expect(screen.queryByText('1 absen belum terkirim')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText(/1 absen belum terkirim/)).not.toBeInTheDocument())
     expect(row()).toHaveAttribute('aria-pressed', 'true')
   })
 
@@ -151,7 +165,7 @@ describe('Absen yang ditolak database', () => {
     server.online = true
     await reconnect()
     expect(await screen.findByText('1 absen tidak bisa disimpan')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Lihat daftarnya' }))
+    await user.click(screen.getByRole('button', { name: 'Lihat Daftarnya' }))
     const sheet = screen.getByRole('dialog')
     expect(within(sheet).getByText('Kegiatannya sudah dihapus.')).toBeInTheDocument()
     await user.click(within(sheet).getByRole('button', { name: 'Hapus Dominic Suryanto dari daftar' }))
@@ -166,7 +180,7 @@ describe('Keluar dengan absen yang belum terkirim', () => {
     await settle()
     server.online = false
     await user.click(row())
-    server.open('/laporan')
+    server.open('/rekap')
     await user.click(await screen.findByRole('button', { name: 'Keluar' }))
     const sheet = screen.getByRole('dialog', { name: '1 Absen Belum Terkirim' })
     await user.click(within(sheet).getByRole('button', { name: 'Keluar' }))

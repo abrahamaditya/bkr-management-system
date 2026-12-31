@@ -3,6 +3,7 @@ import { axisTicks } from '../domain/report'
 import { text } from '../text/id'
 import { rupiah } from '../domain/payments'
 import type { Cell, ReportFile, Section, Stat } from './content'
+import { trendOf, type Trend } from './trend'
 
 const PAGE = { width: 210, height: 297 }
 const LEFT = 16
@@ -39,16 +40,29 @@ export function createPdf(file: ReportFile, color: string): Blob {
 
   function drawBars({ marks }: Section) {
     const highest = Math.max(1, ...marks.map((mark) => mark.value))
-    const start = LEFT + 56
+    // Kolom nama mengikuti nama terpanjang, karena nama ibadah khusus sering hanya berbeda di ujungnya.
+    pdf.setFont('helvetica', 'normal').setFontSize(10)
+    const label = Math.min(82, Math.max(53, ...marks.map((mark) => pdf.getTextWidth(plain(mark.label)))))
+    const start = LEFT + label + 3
+    pdf.setFont('helvetica', 'bold')
+    const values = Math.max(...marks.map((mark) => pdf.getTextWidth(plain(mark.shown))))
+    // Catatan di kanan, misalnya rincian cash dan transfer, ditulis utuh. Batangnya memendek sampai 40 mm, lalu catatannya turun ke baris kedua.
+    pdf.setFont('helvetica', 'normal').setFontSize(9)
+    const free = WIDTH - label - 5 - values
+    const notes = Math.min(free - 40, Math.max(0, ...marks.map((mark) => (mark.note ? pdf.getTextWidth(plain(mark.note)) + 5 : 0))))
+    const longest = Math.min(113 - label, free - notes)
     for (const mark of marks) {
-      room(7)
-      write(fit(mark.label, 53), LEFT, y)
-      const width = (mark.value / highest) * 68
+      pdf.setFont('helvetica', 'normal').setFontSize(9)
+      const lines = mark.note ? (pdf.splitTextToSize(plain(mark.note), notes) as string[]) : []
+      const height = 7 + Math.max(0, lines.length - 1) * 4
+      room(height)
+      write(fit(mark.label, label), LEFT, y)
+      const width = (mark.value / highest) * longest
       pdf.setFillColor(color)
       if (width > 0) pdf.rect(start, y - 3.2, Math.max(0.6, width), 4, 'F')
       write(mark.shown, start + width + 2, y, { bold: true })
-      if (mark.note) write(mark.note, LEFT + WIDTH, y, { size: 9, ink: MUTED, align: 'right' })
-      y += 7
+      lines.forEach((line, i) => write(line, LEFT + WIDTH, y + i * 4, { size: 9, ink: MUTED, align: 'right' }))
+      y += height
     }
   }
 
@@ -61,13 +75,53 @@ export function createPdf(file: ReportFile, color: string): Blob {
       pdf.setFillColor(color)
       if (height > 0) pdf.rect(LEFT + i * slot + slot * 0.2, base - height, slot * 0.6, height, 'F')
       write(mark.shown, LEFT + (i + 0.5) * slot, base - height - 1.5, { size: 9, bold: true, align: 'center' })
-      write(mark.label.slice(0, 3), LEFT + (i + 0.5) * slot, base + 5, { size: 9, ink: MUTED, align: 'center' })
+      write(mark.short ?? mark.label.slice(0, 3), LEFT + (i + 0.5) * slot, base + 5, { size: 9, ink: MUTED, align: 'center' })
     })
     pdf.setDrawColor(LINE).setLineWidth(0.3).line(LEFT, base, LEFT + slot * marks.length, base)
     y = base + 9
   }
 
-  function drawWeeks({ marks, dates = [], columns }: Section) {
+  function dashed(from: [number, number], to: [number, number]) {
+    pdf.setDrawColor(MUTED).setLineWidth(0.5).setLineDashPattern([1.6, 1.4], 0).line(...from, ...to).setLineDashPattern([], 0)
+  }
+
+  /** LP-13: naik atau turun berapa persen, di ujung garis trennya. */
+  function trendNote({ label, value }: Trend, x: number, at: number) {
+    write(label, x, value ? at - 0.8 : at + 1, { size: 8, ink: MUTED })
+    if (value) write(value, x, at + 3.2, { size: 10, bold: true })
+  }
+  const NOTE = 15
+
+  /** Dua grafik kecil sebaris, satu untuk setiap ibadah. */
+  function drawTrends({ series = [] }: Section) {
+    const [wide, tall, gap] = [(WIDTH - 10) / 2, 18, 33]
+    for (let start = 0; start < series.length; start += 2) {
+      room(gap)
+      series.slice(start, start + 2).forEach(({ name, average, note, dates, values }, i) => {
+        const left = LEFT + i * (wide + 10)
+        write(fit(name, wide - 32), left, y, { bold: true })
+        write(average, left + wide, y, { size: 9, align: 'right' })
+        const base = y + 3 + tall
+        const days = dates.map((date) => Date.parse(date))
+        const span = days.at(-1)! - days[0]!
+        const trend = trendOf(dates, values)
+        const chart = trend ? wide - NOTE : wide
+        const x = (at: number) => left + (span === 0 ? chart / 2 : ((days[at]! - days[0]!) / span) * chart)
+        const at = (value: number) => base - (value / Math.max(1, ...values)) * tall
+        pdf.setDrawColor(LINE).setLineWidth(0.3).line(left, base, left + chart, base)
+        pdf.setDrawColor(color).setLineWidth(0.6).setLineJoin('round')
+        values.forEach((value, n) => n > 0 && pdf.line(x(n - 1), at(values[n - 1]!), x(n), at(value)))
+        if (trend) {
+          dashed([left, at(trend.line[0])], [left + chart, at(trend.line[1])])
+          trendNote(trend, left + chart + 2, Math.min(base - 3, Math.max(base - tall + 3, at(trend.line[1]))))
+        }
+        write(note, left, base + 4, { size: 8, ink: MUTED })
+      })
+      y += gap
+    }
+  }
+
+  function drawWeeks({ marks, dates = [], columns, trend: withTrend }: Section) {
     const ticks = axisTicks(Math.max(...marks.map((mark) => mark.value)))
     const top = ticks.at(-1)!
     const height = 38
@@ -75,16 +129,23 @@ export function createPdf(file: ReportFile, color: string): Blob {
     const left = LEFT + 9
     const days = dates.map((date) => Date.parse(date))
     const span = days.at(-1)! - days[0]!
-    const x = (i: number) => (span === 0 ? LEFT + WIDTH / 2 : left + 2 + ((days[i]! - days[0]!) / span) * (WIDTH - 17))
+    const trend = withTrend ? trendOf(dates, marks.map((mark) => mark.value)) : null
+    const end = LEFT + WIDTH - (trend ? NOTE : 0)
+    const x = (i: number) => (span === 0 ? LEFT + WIDTH / 2 : left + 2 + ((days[i]! - days[0]!) / span) * (end - left - 8))
     const at = (value: number) => base - (value / top) * height
     for (const tick of ticks) {
-      pdf.setDrawColor(LINE).setLineWidth(0.2).line(left, at(tick), LEFT + WIDTH, at(tick))
+      pdf.setDrawColor(LINE).setLineWidth(0.2).line(left, at(tick), end, at(tick))
       write(String(tick), left - 2, at(tick) + 1.2, { size: 8, ink: MUTED, align: 'right' })
     }
     pdf.setDrawColor(color).setLineWidth(0.7).setLineJoin('round')
     marks.forEach((mark, i) => i > 0 && pdf.line(x(i - 1), at(marks[i - 1]!.value), x(i), at(mark.value)))
     pdf.setFillColor(color)
     marks.forEach((mark, i) => pdf.circle(x(i), at(mark.value), marks.length > 30 ? 0.6 : 1, 'F'))
+    if (trend) {
+      dashed([x(0), at(trend.line[0])], [x(marks.length - 1), at(trend.line[1])])
+      trendNote(trend, end + 2, Math.min(base - 3, Math.max(y + 3, at(trend.line[1]))))
+      write(`- - -  ${trend.range}`, LEFT + WIDTH, y - 4, { size: 8, ink: MUTED, align: 'right' })
+    }
     y = base + 8
 
     // Angka setiap minggu, tiga kolom ke samping.
@@ -164,27 +225,33 @@ export function createPdf(file: ReportFile, color: string): Blob {
     (y += 6),
     { size: 9, ink: MUTED },
   )
-  y += 8
-  drawStats(file.stats)
-  y += 4
+  y += 12
 
   for (const part of file.parts) {
     room(50)
     write(part.title, LEFT, y, { size: 15, bold: true })
     y += 6
     if (part.note) {
-      write(part.note, LEFT, y, { size: 9, ink: MUTED })
-      y += 4
+      pdf.setFont('helvetica', 'normal').setFontSize(9)
+      for (const line of pdf.splitTextToSize(plain(part.note), WIDTH) as string[]) {
+        write(line, LEFT, y, { size: 9, ink: MUTED })
+        y += 4
+      }
     }
-    if (part.stats && part.stats.length > 0) drawStats(part.stats)
+    const stats = [...(part.stats ?? []), ...(part.more ?? [])]
+    if (stats.length > 0) drawStats(stats)
     y += 4
     for (const section of part.sections) {
-      if (section.marks.length === 0 && section.rows.length === 0) continue
-      room(section.kind === 'bars' ? 10 + Math.min(section.marks.length, 8) * 7 : section.kind === 'table' ? 30 : 62)
+      // LP-5: nama anak tidak pernah masuk PDF.
+      if (section.kids || (section.marks.length === 0 && section.rows.length === 0)) continue
+      const listed = section.kind === 'bars' || section.kind === 'people'
+      room(listed ? 10 + Math.min(section.marks.length, 8) * 7 : section.kind === 'table' ? 30 : 62)
       write(section.title, LEFT, y, { size: 12, bold: true })
+      if (section.about) write(section.about, LEFT, (y += 5), { size: 9, ink: MUTED })
       y += 8
-      if (section.kind === 'bars') drawBars(section)
-      else if (section.kind === 'months') drawMonths(section)
+      if (listed) drawBars(section)
+      else if (section.kind === 'months' || section.kind === 'steps') drawMonths(section)
+      else if (section.kind === 'trends') drawTrends(section)
       else if (section.kind === 'table') drawTable(section)
       else drawWeeks(section)
       y += 6

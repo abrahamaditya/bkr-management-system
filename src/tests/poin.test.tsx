@@ -81,7 +81,7 @@ describe.runIf(isArcadia)('Poin di profil anak', () => {
     await heading('Poin')
     await user.click(plus('Aktivitas'))
     await waitFor(() => expect(sent('kid_detail')).toBeGreaterThan(1))
-    await user.click(screen.getByText('Lihat perubahan poin'))
+    await user.click(screen.getByText('Lihat Perubahan Poin'))
     const entry = async (title: string) => (await screen.findByText(title)).closest('li')!
     expect(await entry('Aktivitas bertambah 10')).toHaveTextContent('Kak Aurel, 27 Desember 2026 pukul 09.20')
     expect(await entry('Kehadiran berkurang 10')).toHaveTextContent('Absen Ibadah Anak Pagi dibatalkanKak Aurel, 20 Desember 2026 pukul 09.31')
@@ -94,7 +94,7 @@ describe.runIf(isArcadia)('Peringkat', () => {
     const top = await server.query<{ name: string; total: number }>(
       `select k.name, p.total from public.kid_points p join public.kids k on k.id = p.kid_id where period = '2026-27' and total > 0 order by total desc, name limit 3`,
     )
-    const user = await server.openAs('pembina', '/laporan')
+    const user = await server.openAs('pembina', '/rekap')
     await user.click(await screen.findByRole('link', { name: 'Peringkat' }))
     const podium = await screen.findByRole('region', { name: 'Tiga teratas' })
     expect(within(podium).getAllByRole('link').map((link) => link.textContent)).toEqual(
@@ -106,15 +106,15 @@ describe.runIf(isArcadia)('Peringkat', () => {
     const joyful = await server.query("select 1 from public.kids where group_name = 'Joyful'")
     await waitFor(() => expect(places()).toHaveLength(joyful.length))
 
-    await choose(user, 'Pilih periode', '2025-26')
+    await choose(user, 'Pilih Periode', '2025-26')
     expect(await screen.findByRole('region', { name: 'Tiga teratas' })).toHaveTextContent('20 poin')
   })
 })
 
 describe.runIf(isArcadia)('Tutup periode', () => {
   const PATH = '/tutup-periode'
-  const submit = () => screen.getByRole('button', { name: 'Tutup periode' })
-  const field = () => screen.findByRole('textbox', { name: 'Ketik 2026-27 untuk melanjutkan' })
+  const submit = () => screen.getByRole('button', { name: 'Tutup Periode' })
+  const field = () => screen.findByRole('textbox', { name: 'Ketik 2026-27 untuk Melanjutkan' })
 
   it('AK-6 pembina tidak melihat menunya dan tidak bisa membuka layarnya', async () => {
     await server.openAs('pembina', PATH)
@@ -163,9 +163,9 @@ describe.runIf(isArcadia)('Tutup periode', () => {
     expect(await heading('Periode 2027-28 sudah dibuka')).toBeInTheDocument()
     expect(await server.query('select name from public.periods where is_active')).toEqual([{ name: '2027-28' }])
 
-    await user.click(screen.getByRole('link', { name: 'Lihat jadwal hari ini' }))
+    await user.click(screen.getByRole('link', { name: 'Lihat Jadwal Hari Ini' }))
     await user.click((await screen.findAllByRole('link', { name: 'Daftar Anak' }))[0]!)
-    expect(await screen.findByRole('combobox', { name: 'Pilih periode' })).toHaveTextContent('2027-28')
+    expect(await screen.findByRole('combobox', { name: 'Pilih Periode' })).toHaveTextContent('2027-28')
   })
   it('PR-2 periode yang sudah ditutup HP lain tidak ditutup dua kali', async () => {
     await server.setClock('11:00')

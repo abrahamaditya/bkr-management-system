@@ -51,7 +51,7 @@ function words(notice: Notice): Omit<NoticeText, 'tag'> {
       const { day, services, dress_code } = notice.data
       return {
         title: `Besok Kakak bertugas, ${longDay(day)}`,
-        body: [...services.map((service) => `${clock(service.time)} ${service.name}: ${tasksOf(service)}`), dress_code && `Dress code: ${dress_code}`].filter(Boolean).join('\n'),
+        body: [...services.map((service) => `${clock(service.time)} ${service.name}: ${tasksOf(service)}`), dress_code && `Dress Code: ${dress_code}`].filter(Boolean).join('\n'),
         url: '/jadwal-saya',
       }
     }

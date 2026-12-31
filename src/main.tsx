@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter } from 'react-router'
+import { createBrowserRouter } from 'react-router'
+import { RouterProvider } from 'react-router/dom'
 import { App } from './App'
 import { SessionProvider } from './auth/session'
 import './index.css'
@@ -13,10 +14,12 @@ import { text } from './text/id'
 watchDevice()
 const client = openSupabase()
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <Crash>
-      <BrowserRouter>
+// Halamannya tetap dibagi di App. Router ini dipakai karena bisa menahan perpindahan halaman selama isian form belum disimpan.
+const router = createBrowserRouter([
+  {
+    path: '*',
+    element: (
+      <Crash whole>
         {client ? (
           <SessionProvider client={client}>
             <App />
@@ -24,7 +27,13 @@ createRoot(document.getElementById('root')!).render(
         ) : (
           <Notice title={text.login.noDatabaseTitle} body={text.login.noDatabaseBody} />
         )}
-      </BrowserRouter>
-    </Crash>
+      </Crash>
+    ),
+  },
+])
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <RouterProvider router={router} />
   </StrictMode>,
 )

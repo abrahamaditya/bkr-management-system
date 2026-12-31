@@ -7,25 +7,58 @@
     <meta name="theme-color" content="%BRANCH_THEME%" />
     <script>
       // Sebelum halaman digambar, supaya tema gelap tidak sempat terlihat putih. Selebihnya diatur src/lib/device.ts.
-      var tema = 'auto'
+      var tema = 'light'
       try { tema = JSON.parse(localStorage.getItem('bkr-perangkat') || '{}').theme || tema } catch (e) {}
       addEventListener('error', function (e) {
         var status = document.querySelector('#root [role=status]')
-        if (status && e.target.tagName === 'SCRIPT') status.textContent = 'Aplikasi belum bisa dibuka. Periksa internet, lalu buka lagi.'
+        if (!status || e.target.tagName !== 'SCRIPT') return
+        status.textContent = 'Aplikasi belum bisa dibuka. Periksa internet, lalu buka lagi.'
+        status.closest('main').removeAttribute('aria-busy')
       }, true)
-      if (tema === 'dark' || (tema === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.theme = 'dark'
+      if (tema === 'dark' || (tema === 'device' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.theme = 'dark'
     </script>
+    <!-- Layar pembuka. Gayanya di sini, karena gaya aplikasi baru datang sesudah kodenya selesai diunduh. Warnanya sama dengan src/index.css. -->
+    <style>
+      @font-face { font-family: 'Baloo 2'; src: url('/node_modules/@fontsource-variable/baloo-2/files/baloo-2-latin-wght-normal.woff2') format('woff2'); font-weight: 400 800; font-display: swap; }
+      html { --open-back: #f1f4fa; --open-ledge: #bcd7ff; --open-edge: #8fb4ea; --open-ink: #26244d; --open-thread: #0a57c9; }
+      html[data-branch='arcadia'] { --open-back: #f9f5ef; --open-ledge: #ffd9a8; --open-edge: #e5b173; --open-thread: #a84100; }
+      html[data-theme='dark'] { --open-back: #12152d; --open-ledge: #162a59; --open-edge: #0d1b3c; --open-ink: #eeedfb; --open-thread: #5b9bff; }
+      html[data-theme='dark'][data-branch='arcadia'] { --open-back: #19132a; --open-ledge: #4d2b18; --open-edge: #321a0d; --open-thread: #ffa05c; }
+      html { background: var(--open-back); }
+      body { margin: 0; }
+      .opening { box-sizing: border-box; display: grid; place-content: center; justify-items: center; min-height: 100dvh; padding: 1.5rem; background: var(--open-back); animation: opening-in 0.2s 0.1s both; }
+      .opening img { display: block; width: 14rem; height: 14rem; margin-bottom: -0.75rem; transform-origin: 50% 100%; animation: opening-wave 2.4s ease-in-out infinite; }
+      .opening div { position: relative; box-sizing: border-box; display: grid; place-items: center; min-width: 18rem; max-width: 22rem; min-height: 5rem; padding: 1.25rem 2rem; border-radius: 1.6rem; background: var(--open-ledge) url('/src/puppets/felt.webp') 0 0 / 5.25rem; box-shadow: 0 4px 0 var(--open-edge); }
+      .opening svg { position: absolute; inset: 0.55rem; width: calc(100% - 1.1rem); height: calc(100% - 1.1rem); overflow: visible; }
+      .opening rect { fill: none; stroke: var(--open-thread); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 3 2; animation: opening-sew 0.9s linear infinite; }
+      .opening p { margin: 0; color: var(--open-ink); font: 700 1.2rem/1.35 'Baloo 2', ui-rounded, system-ui, sans-serif; text-align: center; text-wrap: balance; }
+      .opening:not([aria-busy]) rect { animation: none; }
+      .opening:not([aria-busy]) img { content: url('/src/puppets/quiff-sad.webp'); }
+      @keyframes opening-in { from { opacity: 0; } }
+      @keyframes opening-wave { 0%, 100% { transform: rotate(-2.5deg); } 50% { transform: rotate(2.5deg); } }
+      @keyframes opening-sew { to { stroke-dashoffset: -5; } }
+      @media (prefers-reduced-motion: reduce) { .opening, .opening img, .opening rect { animation: none; } }
+    </style>
     <link rel="icon" href="/icon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>%BRANCH_TITLE%</title>
   </head>
   <body>
     <div id="root">
-      <!-- Terlihat selama aplikasinya diunduh. Tampilannya sama dengan Opening di src/components/Notice.tsx. -->
-      <main class="grid min-h-dvh place-items-center" aria-busy="true">
-        <p role="status" class="px-6 text-center font-display text-xl font-bold text-muted">Membuka aplikasi...</p>
+      <!-- Terlihat selama aplikasinya diunduh. Isinya sama dengan Opening di src/components/Notice.tsx. -->
+      <main class="opening" aria-busy="true">
+        <img alt="" src="/src/puppets/curls.webp" />
+        <div>
+          <svg aria-hidden="true"><rect width="100%" height="100%" rx="17" pathLength="180"></rect></svg>
+          <p role="status">Membuka aplikasi...</p>
+        </div>
       </main>
     </div>
+    <script>
+      // Unduhan pertama bisa lama. Begitu React mengambil alih, teks ini sudah diganti miliknya.
+      var pembuka = document.querySelector('.opening p')
+      setTimeout(function () { if (pembuka.isConnected && pembuka.closest('[aria-busy]')) pembuka.textContent = 'Lebih lama dari biasanya. Masih membuka aplikasi...' }, 8000)
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -1,5 +1,5 @@
 import type { Roster, RosterBlock, RosterDay } from '../data/api'
-import { blocksOn, sectionsOf, type Board } from '../domain/roster'
+import { blocksOn, sectionsOf, timeOn, type Board } from '../domain/roster'
 import { dotted, formatLongDate, formatMediumDate } from '../domain/time'
 import { monthTitle, text } from '../text/id'
 
@@ -12,7 +12,6 @@ export function rosterText(roster: Roster, board: Board, day: RosterDay) {
     `*${text.roster.file.title}*`,
     [day.title, formatLongDate(day.day)].filter(Boolean).join(', '),
     day.dressCode && `${text.roster.dressCode}: ${day.dressCode}`,
-    day.note,
   ]
   const blocks = blocksOn(roster, day).map((block) => [
     `*${text.roster.serviceAt(block.name, dotted(block.time))}*`,
@@ -34,22 +33,29 @@ export interface RosterTable {
 }
 
 /** Satu ibadah selama sebulan, atau satu tanggal kalau ibadahnya milik hari khusus. */
-export function rosterTable(roster: Roster, board: Board, block: RosterBlock, month: string): RosterTable {
-  const days = roster.days.filter((day) => (block.specialDate ? day.day === block.specialDate : !day.special))
+export function rosterTable(roster: Roster, board: Board, shown: RosterBlock, month: string): RosterTable {
+  // Yang dikirim bisa memakai jam di satu tanggal, sedangkan tabelnya sebulan.
+  const block = { ...shown, time: roster.blocks.find((item) => item.id === shown.id)?.time ?? shown.time }
+  const own = roster.days.filter((day) => (block.specialDate ? day.day === block.specialDate : !day.special))
+  const days = own.filter((day) => timeOn(roster, block, day.day) !== null)
+  // Jam di judulnya jam biasanya. Tanggal yang jamnya berbeda disebut di bawah tabel.
+  const usual = (block.specialDate && timeOn(roster, block, block.specialDate)) || block.time
   const rows = block.rows.filter((row) => !row.removed || days.some((day) => namesOf(board, block, row, day.day)))
   return {
     title: text.roster.file.title,
-    service: text.roster.serviceAt(block.name, dotted(block.time)),
+    service: text.roster.serviceAt(block.name, dotted(usual)),
     month: block.specialDate ? [days[0]?.title, formatMediumDate(block.specialDate)].filter(Boolean).join(', ') : monthTitle(month),
     columns: days.map((day) => ({ date: formatMediumDate(day.day).replace(/ \d{4}$/, ''), dressCode: day.dressCode })),
     sections: sectionsOf(rows).map((section) => ({
       name: section.name,
       rows: section.rows.map((row) => ({ name: row.name, note: row.note, cells: days.map((day) => namesOf(board, block, row, day.day)) })),
     })),
-    footnotes: [
-      ...new Set(days.map((day) => day.note).filter((note) => note !== null)),
-      ...(block.specialDate ? [] : roster.days.filter((day) => day.special).map((day) => text.roster.file.special(formatMediumDate(day.day), day.title ?? text.roster.special))),
-    ],
+    footnotes: block.specialDate ? [] : roster.days.flatMap((day) => {
+      const date = formatMediumDate(day.day)
+      if (day.special) return [text.roster.file.special(date, day.title ?? text.roster.special)]
+      const time = timeOn(roster, block, day.day)
+      return time === null ? [text.roster.file.off(date)] : time === usual ? [] : [text.roster.file.time(date, dotted(time))]
+    }),
   }
 }
 

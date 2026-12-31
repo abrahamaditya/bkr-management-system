@@ -6,7 +6,8 @@ import { applyFilters, cleanValue, describeValue, type Filters } from './filter'
 import { isKidId, kidIdFromQr, matchesSearch, NO_GROUP, similarKids } from './kid'
 import { kidFields, kidSorts } from './lists'
 import { applyChange, attendanceCategory, gemarPoints, NO_POINTS, rankKids } from './points'
-import { attendancePercent, axisTicks, monthRange, whatsappNumber } from './report'
+import { attendancePercent, axisTicks, monthRange, timesRanges, trendChange, trendLine, whatsappNumber } from './report'
+import { searchPattern, splitMatches } from './search'
 import { SERVICE_PRESETS } from './service'
 import { formatClock, jakartaDate, toInstant } from './time'
 
@@ -90,11 +91,11 @@ describe('PO poin', () => {
 
 describe('AN-11, AN-12, dan AN-16 daftar anak', () => {
   const base: KidSummary = {
-    id: '', name: '', birthDate: null, groupName: null, cardPrinted: false, cardDelivered: false, completeness: 'lengkap', attended: 0, points: 0,
+    id: '', name: '', birthDate: null, groupName: null, oneTime: false, cardPrinted: false, cardDelivered: false, completeness: 'lengkap', attended: 0, points: 0,
     missing: [], registered: '2026-01-04', last: null, present: 0, possible: 0, gemar: null,
   }
   const kids: KidSummary[] = [
-    { ...base, id: 'CCCC-0001', name: 'Budi', birthDate: '2018-03-01', attended: 2, points: 50, groupName: 'Love', last: '2026-12-20', present: 2, possible: 8, gemar: 'Rajin' },
+    { ...base, id: 'CCCC-0001', name: 'Budi', birthDate: '2018-03-01', attended: 2, points: 50, groupName: 'Love', oneTime: true, last: '2026-12-20', present: 2, possible: 8, gemar: 'Rajin' },
     { ...base, id: 'AAAA-0002', name: 'andi', birthDate: '2021-03-01', attended: 9, points: 20, cardPrinted: true, last: '2026-11-01', present: 8, possible: 8 },
     { ...base, id: 'BBBB-0003', name: 'Citra', attended: 2, points: 90, cardPrinted: true, cardDelivered: true, missing: ['birth_date', 'mobile'], completeness: 'kurang', registered: '2026-12-01' },
   ]
@@ -117,6 +118,8 @@ describe('AN-11, AN-12, dan AN-16 daftar anak', () => {
     [{ umur: ['7-9', 'kosong'] }, ['Budi', 'Citra']],
     [{ 'umur-tepat': ['5..8'] }, ['Budi', 'andi']],
     [{ bulan: ['3'] }, ['Budi', 'andi']],
+    [{ status: ['sekali'] }, ['Budi']],
+    [{ status: ['tetap'] }, ['andi', 'Citra']],
     [{ grup: ['Love'] }, ['Budi']],
     [{ grup: [NO_GROUP] }, ['andi', 'Citra']],
     [{ kartu: ['belum-dicetak'] }, ['Budi']],
@@ -237,4 +240,49 @@ describe('Laporan', () => {
     ['', null],
     [null, null],
   ])('FU-4 nomor WhatsApp dari %s', (mobile, expected) => expect(whatsappNumber(mobile)).toBe(expected))
+})
+
+describe('LP-9 rentang kali hadir', () => {
+  it('setiap kali hadir masuk tepat satu rentang', () => {
+    expect(timesRanges(0)).toEqual([])
+    expect(timesRanges(3)).toEqual([[1, 1], [2, 2], [3, 3]])
+    expect(timesRanges(21)).toEqual([[1, 4], [5, 10], [11, 20], [21, 30]])
+    for (const highest of [10, 11, 20, 56])
+      for (let times = 1; times <= highest; times++) expect(timesRanges(highest).filter(([from, to]) => times >= from && times <= to), `${times} dari ${highest}`).toHaveLength(1)
+  })
+})
+
+describe('Garis tren', () => {
+  const weeks = ['2026-12-06', '2026-12-13', '2026-12-20', '2026-12-27']
+  it('naik, turun, dan datar', () => {
+    expect(trendLine(weeks, [10, 12, 14, 16])!.map(Math.round)).toEqual([10, 16])
+    expect(trendLine(weeks, [8, 8, 8, 8])).toEqual([8, 8])
+    // Tidak pernah di bawah nol.
+    expect(trendLine(weeks, [9, 1, 0, 0])![1]).toBe(0)
+  })
+  it('tidak digambar kalau titiknya terlalu sedikit', () => expect(trendLine(weeks.slice(1), [1, 2, 3])).toBeNull())
+  it('LP-13 persennya dari awal sampai akhir garis', () => {
+    expect(trendChange([40, 30])).toEqual({ way: 'down', percent: 25 })
+    expect(trendChange([10, 16])).toEqual({ way: 'up', percent: 60 })
+    expect(trendChange([200, 200.4])).toEqual({ way: 'flat', percent: 0 })
+    expect(trendChange([9, 0])).toEqual({ way: 'down', percent: 100 })
+    // Mulai dari hampir nol: persennya tidak bisa dihitung atau tidak ada artinya.
+    expect(trendChange([0, 12])).toEqual({ way: 'up', percent: null })
+    expect(trendChange([0.4, 0])).toEqual({ way: 'down', percent: null })
+    expect(trendChange([0, 0])).toEqual({ way: 'flat', percent: 0 })
+  })
+})
+
+describe('AN-10 potongan yang cocok ditandai di hasil pencarian', () => {
+  const parts = (value: string, query: string) => splitMatches(value, searchPattern(query)!)
+  it('huruf besar kecil disamakan, dan tulisan aslinya tidak berubah', () => {
+    expect(parts('Jonas Nasution', 'nas ')).toEqual(['Jo', 'nas', ' ', 'Nas', 'ution'])
+    expect(parts('Budi', 'nas')).toEqual(['Budi'])
+  })
+  it('tanda baca dicari apa adanya, dan kolom kosong tidak menandai apa pun', () => {
+    expect(parts("Ma'ruf (Aan) A.", '(aan)')).toEqual(["Ma'ruf ", '(Aan)', ' A.'])
+    expect(parts('Aan', '.')).toEqual(['Aan'])
+    expect(parts('A-B/C', '-b/')).toEqual(['A', '-B/', 'C'])
+    expect(searchPattern('  ')).toBeNull()
+  })
 })
