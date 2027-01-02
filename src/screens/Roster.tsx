@@ -1,4 +1,4 @@
-import { CalendarOff, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, Clock3, CopyPlus, Pencil, Plus, Settings2, Share2 } from 'lucide-react'
+import { CalendarOff, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Clock3, CopyPlus, Pencil, Plus, Settings2, Share2, X } from 'lucide-react'
 import { useId, useMemo, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useSession } from '../auth/session'
@@ -278,6 +278,11 @@ function DateTile({ day, today, active, onClick }: { day: RosterDay; today: bool
   )
 }
 
+/** Ringkas nama ibadah berulang di lencana kecil, misalnya "Ibadah Reguler II" -> "Reguler II". */
+const shortService = (name: string) => name.replace(/^Ibadah\s+/i, '').replace(/\bEnglish Service\b/i, 'English')
+const shortServiceList = (services: string[]) =>
+  services.length > 2 ? `${services.slice(0, 2).map(shortService).join(', ')} +${services.length - 2}` : services.map(shortService).join(', ')
+
 /** Dress code dan yang izin. Izin bisa sehari penuh atau hanya ibadah tertentu. */
 function DayInfo({ day, blocks, board, onEdit }: { day: RosterDay; blocks: RosterBlock[]; board: Board; onEdit: (() => void) | null }) {
   const { dressCode } = day
@@ -304,14 +309,16 @@ function DayInfo({ day, blocks, board, onEdit }: { day: RosterDay; blocks: Roste
           {dressCode && <DayLine icon={<Shirt dressCode={dressCode} className="size-7" />} label={text.roster.dressCode} className="flex-1 lg:flex-none">{dressCode}</DayLine>}
           {leaves.length > 0 && (
             <DayLine icon={<CalendarOff size={20} strokeWidth={2.4} />} label={text.roster.leaves} className={many ? 'order-1 basis-full max-sm:flex-wrap max-sm:*:last:basis-full' : dressCode ? 'max-lg:order-1 max-lg:basis-full lg:flex-1' : 'flex-1'}>
-              <ul className={many ? 'grid grid-cols-2 gap-x-3 gap-y-2 text-[0.95rem] sm:grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))] sm:text-base' : 'flex flex-wrap gap-x-5 gap-y-2'}>
+              <ul className="flex flex-wrap gap-2">
                 {leaves.map(({ id, name, services }) => (
-                  <li key={id} className="flex min-h-7 items-center gap-2 leading-tight">
+                  <li key={id} className="inline-flex max-w-full items-center gap-2 rounded-full border border-line bg-field py-1 pr-3 pl-1.5 text-[0.95rem] leading-tight">
                     <Avatar id={id} name={name} size={26} />
-                    <span className="min-w-0">
-                      <span className="block">{name}</span>
-                      {services && <span className="block text-xs leading-tight text-muted">{services.join(', ')}</span>}
-                    </span>
+                    <span className="truncate font-semibold">{name}</span>
+                    {services && (
+                      <span className="shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-xs leading-tight font-bold text-primary">
+                        {shortServiceList(services)}
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -567,16 +574,6 @@ function DaySheet({ roster, day, onClose }: { roster: Roster; day: RosterDay; on
   const titleError = day.special && title.trim() === '' ? text.roster.specialMissing : null
   const blockLeaveIds = new Set(blockLeaves.map((item) => item.helperId))
   const people = roster.people.filter((person) => person.active || day.leaves.includes(person.id) || blockLeaveIds.has(person.id))
-  const away = people
-    .filter((person) => leaves.includes(person.id) || blockLeaves.some((item) => item.helperId === person.id))
-    .map((person) => {
-      if (leaves.includes(person.id)) return person.name
-      const names = blocks
-        .filter((b) => blockLeaves.some((item) => item.helperId === person.id && item.blockId === b.id))
-        .map((b) => b.name)
-      return names.length > 0 ? `${person.name} (${names.join(', ')})` : person.name
-    })
-    .join(', ')
   function submit(event: FormEvent) {
     event.preventDefault()
     setChecked(true)
@@ -606,7 +603,7 @@ function DaySheet({ roster, day, onClose }: { roster: Roster; day: RosterDay; on
             setBlockLeaves(nextBlocks)
           }}
         />
-        <SheetBar error={save.error} note={away && <><span className="text-muted">{text.roster.leaves}</span> <b>{away}</b></>}>
+        <SheetBar error={save.error}>
           <Button type="submit" disabled={save.isPending}>{save.isPending ? text.saving : text.save}</Button>
           <Dismiss onClick={onClose}>{text.cancel}</Dismiss>
         </SheetBar>
@@ -615,7 +612,7 @@ function DaySheet({ roster, day, onClose }: { roster: Roster; day: RosterDay; on
   )
 }
 
-/** Satu gulungan dengan lembarnya. Yang sudah tercatat izin di atas, supaya mudah diubah atau dibatalkan. */
+/** Satu gulungan dengan lembarnya. Ringkasan lencana di atas pencarian, dan pilihan ibadah dibuka satu per satu supaya ringkas. */
 function LeavePicker({
   people,
   blocks,
@@ -632,20 +629,33 @@ function LeavePicker({
   // Urutannya ditahan selama lembar ini terbuka, supaya nama tidak berpindah waktu dicentang.
   const [saved] = useState(() => new Set([...fullLeaves, ...blockLeaves.map((item) => item.helperId)]))
   const [query, setQuery] = useState('')
+  const [openId, setOpenId] = useState<string | null>(null)
   const found = people
     .filter((person) => matchesHelper(person, query))
     .sort((a, b) => Number(saved.has(b.id)) - Number(saved.has(a.id)))
 
   const selectedBlocksFor = (id: string) => blockLeaves.filter((item) => item.helperId === id).map((item) => item.blockId)
 
+  const awayItems = people
+    .filter((person) => fullLeaves.includes(person.id) || blockLeaves.some((item) => item.helperId === person.id))
+    .map((person) => {
+      const isFull = fullLeaves.includes(person.id)
+      const services = isFull
+        ? []
+        : blocks.filter((b) => blockLeaves.some((item) => item.helperId === person.id && item.blockId === b.id)).map((b) => b.name)
+      return { person, isFull, services }
+    })
+
   const toggleHelper = (id: string, checked: boolean) => {
     if (checked) {
       onChange([...new Set([...fullLeaves, id])], blockLeaves.filter((item) => item.helperId !== id))
+      if (blocks.length > 1) setOpenId(id)
     } else {
       onChange(
         fullLeaves.filter((item) => item !== id),
         blockLeaves.filter((item) => item.helperId !== id),
       )
+      if (openId === id) setOpenId(null)
     }
   }
 
@@ -665,6 +675,7 @@ function LeavePicker({
     const next = current.includes(blockId) ? current.filter((item) => item !== blockId) : [...current, blockId]
     if (next.length === 0) {
       onChange(fullLeaves, restBlocks)
+      if (openId === id) setOpenId(null)
       return
     }
     if (blocks.length > 0 && blocks.every((b) => next.includes(b.id))) {
@@ -676,53 +687,122 @@ function LeavePicker({
 
   return (
     <fieldset>
-      <legend className="mb-1.5 font-bold">{text.roster.leaveTitle}</legend>
-      <SearchField label={text.helpers.searchLabel} value={query} onChange={setQuery} />
-      <div className="mt-2 grid gap-1">
-        <Searched query={query}>{found.map(({ id, name, nickname }) => {
-          const isFull = fullLeaves.includes(id)
-          const pickedBlocks = selectedBlocksFor(id)
-          const isAway = isFull || pickedBlocks.length > 0
-          return (
-            <div key={id} className={`rounded-2xl px-3 py-1.5 ${isAway ? 'bg-primary-soft' : ''}`}>
-              <label className="flex min-h-10 cursor-pointer items-center gap-3 font-bold">
-                <input type="checkbox" checked={isAway} onChange={(event) => toggleHelper(id, event.target.checked)} className="checkbox" />
-                <span className="min-w-0 leading-tight">
-                  <span className="block"><Highlight>{name}</Highlight></span>
-                  {calledAs({ name, nickname }) && <span className="block text-sm font-semibold text-muted"><CalledName>{calledAs({ name, nickname })!}</CalledName></span>}
-                </span>
-              </label>
-              {isAway && blocks.length > 1 && (
-                <div role="group" aria-label={text.roster.leaveScope(name)} className="mt-2 mb-1 flex flex-wrap gap-1.5 pl-9">
-                  <button
-                    type="button"
-                    aria-pressed={isFull}
-                    onClick={() => pickFullDay(id)}
-                    className={`min-h-8 rounded-full px-3 text-xs font-bold ${choiceLook(isFull)}`}
-                  >
-                    {text.roster.leaveFullDay}
-                  </button>
-                  {blocks.map((block) => {
-                    const picked = !isFull && pickedBlocks.includes(block.id)
-                    return (
-                      <button
-                        key={block.id}
-                        type="button"
-                        aria-pressed={picked}
-                        onClick={() => toggleBlock(id, block.id)}
-                        className={`min-h-8 rounded-full px-3 text-xs font-bold ${choiceLook(picked)}`}
-                      >
-                        {block.name}
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
-          )
-        })}</Searched>
-        {found.length === 0 && <p className="py-6 text-center font-bold text-muted">{text.roster.picker.none}</p>}
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <legend className="font-bold">{text.roster.leaveTitle}</legend>
+        {awayItems.length > 0 && (
+          <span className="rounded-full bg-primary-soft px-2.5 py-0.5 text-sm font-bold text-primary">
+            {text.helpers.count(awayItems.length)}
+          </span>
+        )}
       </div>
+      {awayItems.length > 0 && (
+        <div role="status" className="mb-2.5 flex flex-wrap gap-1.5 rounded-2xl bg-tile p-2.5">
+          {awayItems.map(({ person, isFull, services }) => (
+            <span
+              key={person.id}
+              className="inline-flex max-w-full items-center gap-1 rounded-full border border-line bg-field py-1 pr-1 pl-2.5 text-sm leading-tight"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  if (query) setQuery('')
+                  if (blocks.length > 1) setOpenId((now) => (now === person.id ? null : person.id))
+                }}
+                className="inline-flex min-w-0 items-center gap-1.5 text-left"
+              >
+                <span className="truncate font-bold">{person.name}</span>
+                {!isFull && services.length > 0 && (
+                  <span className="shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-bold text-primary">
+                    {shortServiceList(services)}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                aria-label={text.roster.removeLeave(person.name)}
+                onClick={() => toggleHelper(person.id, false)}
+                className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted hover:bg-danger-soft hover:text-danger"
+              >
+                <X size={14} strokeWidth={3} aria-hidden="true" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      <SearchField label={text.helpers.searchLabel} value={query} onChange={setQuery} />
+      {found.length === 0 ? (
+        <p className="py-6 text-center font-bold text-muted">{text.roster.picker.none}</p>
+      ) : (
+        <div className="mt-2.5 divide-y divide-line overflow-hidden rounded-2xl border-2 border-outline bg-field">
+          <Searched query={query}>{found.map(({ id, name, nickname }) => {
+            const isFull = fullLeaves.includes(id)
+            const pickedBlocks = selectedBlocksFor(id)
+            const isAway = isFull || pickedBlocks.length > 0
+            const expanded = isAway && blocks.length > 1 && openId === id
+            const pickedNames = blocks.filter((b) => pickedBlocks.includes(b.id)).map((b) => b.name)
+            const scopeLabel = isFull
+              ? text.roster.leaveFullDay
+              : pickedNames.length === 1
+                ? shortService(pickedNames[0]!)
+                : text.roster.leaveCount(pickedNames.length)
+            return (
+              <div key={id} className={isAway ? 'bg-primary-soft/45' : ''}>
+                <div className="flex min-h-13 items-center gap-2 px-3 py-1.5">
+                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 font-bold">
+                    <input type="checkbox" checked={isAway} onChange={(event) => toggleHelper(id, event.target.checked)} className="checkbox" />
+                    <Avatar id={id} name={name} size={32} />
+                    <span className="min-w-0 leading-tight">
+                      <span className="block truncate"><Highlight>{name}</Highlight></span>
+                      {calledAs({ name, nickname }) && <span className="block truncate text-xs font-semibold text-muted"><CalledName>{calledAs({ name, nickname })!}</CalledName></span>}
+                    </span>
+                  </label>
+                  {isAway && blocks.length > 1 && (
+                    <button
+                      type="button"
+                      aria-expanded={expanded}
+                      aria-label={text.roster.pickLeaveScope(name)}
+                      onClick={() => setOpenId(expanded ? null : id)}
+                      className={`inline-flex min-h-8 max-w-36 shrink-0 items-center gap-1 rounded-full border-2 px-2.5 py-0.5 text-xs font-bold transition-colors ${
+                        isFull ? 'border-outline bg-field text-muted hover:bg-canvas' : 'border-primary bg-field text-primary'
+                      }`}
+                    >
+                      <span className="truncate">{scopeLabel}</span>
+                      <ChevronDown size={14} strokeWidth={3} aria-hidden="true" className={`shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`} />
+                    </button>
+                  )}
+                </div>
+                {expanded && (
+                  <div role="group" aria-label={text.roster.leaveScope(name)} className="grid grid-cols-2 gap-1.5 px-3 pt-0.5 pb-3 sm:pl-12">
+                    <button
+                      type="button"
+                      aria-pressed={isFull}
+                      onClick={() => pickFullDay(id)}
+                      className={`col-span-2 flex min-h-9 items-center justify-center rounded-xl px-3 py-1.5 text-xs font-bold ${choiceLook(isFull)}`}
+                    >
+                      {text.roster.leaveFullDay}
+                    </button>
+                    {blocks.map((block) => {
+                      const picked = !isFull && pickedBlocks.includes(block.id)
+                      return (
+                        <button
+                          key={block.id}
+                          type="button"
+                          aria-pressed={picked}
+                          onClick={() => toggleBlock(id, block.id)}
+                          className={`flex min-h-9 items-center justify-between gap-1.5 rounded-xl px-2.5 py-1.5 text-left text-xs leading-tight font-bold ${choiceLook(picked)}`}
+                        >
+                          <span className="truncate">{shortService(block.name)}</span>{' '}
+                          <span className={`shrink-0 tabular-nums ${picked ? 'text-primary' : 'text-muted'}`}>{dotted(block.time)}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            )
+          })}</Searched>
+        </div>
+      )}
     </fieldset>
   )
 }
