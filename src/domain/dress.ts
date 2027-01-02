@@ -12,7 +12,7 @@ const COLORS: [RegExp, string][] = [
   [/kuning|yellow/, '#ffd23f'],
   [/hijau|green/, '#43c581'],
   [/ungu|lilac|purple/, '#ab8df6'],
-  [/oranye|orange|jingga/, '#ff9a3c'],
+  [/oranye|orange|oren|jingga/, '#ff9a3c'],
   [/hitam|black/, '#34344a'],
   [/abu(?:-abu| abu)?|gr[ae]y/, '#aeb4c4'],
   [/cokelat|coklat|brown/, '#a97650'],

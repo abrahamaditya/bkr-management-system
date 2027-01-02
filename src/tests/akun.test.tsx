@@ -97,11 +97,17 @@ describe('AK-10 Akun dan Peran', () => {
     await server.openAs('pembina', '/')
     expect(await screen.findByRole('link', { name: /^Akun dan Peran/ })).toBeInTheDocument()
   })
-  it('AK-14 peran sendiri terkunci, dan akun sendiri tidak bisa dinonaktifkan', async () => {
-    await server.openAs('superadmin', `/akun/${SUPERADMIN.id}`)
+  it('AK-14 peran sendiri terkunci, akun sendiri tidak bisa dinonaktifkan, tetapi tetap bisa dihubungkan atau dibuatkan data pembina', async () => {
+    await server.query('update public.profiles set helper_id = null where user_id = $1', [SUPERADMIN.id])
+    const user = await server.openAs('superadmin', `/akun/${SUPERADMIN.id}`)
     await screen.findByText('Peran akun sendiri hanya bisa diubah Super Admin lain.')
     for (const radio of screen.getAllByRole('radio')) expect(radio).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Nonaktifkan Akun' })).toBeNull()
+    // Data pembina yang namanya cocok langsung terpilih dan bisa disimpan untuk akun Super Admin sendiri.
+    expect(screen.getByRole('combobox', { name: 'Data Pembina' })).toHaveTextContent(SUPERADMIN.name)
+    await user.click(screen.getByRole('button', { name: 'Simpan' }))
+    await heading('Akun dan Peran')
+    expect(await stored(SUPERADMIN.id)).toEqual({ status: 'aktif', role: 'superadmin', helper: SUPERADMIN.name })
   })
   it('AK-11 menonaktifkan akun mengeluarkan pemiliknya', async () => {
     const user = await server.openAs('superadmin', `/akun/${PEMBINA.id}`)
@@ -168,6 +174,9 @@ describe('JD-10 Jadwal Saya', () => {
     await heading('Akun ini belum dihubungkan ke data pembina')
     const user = await server.openAs('superadmin', '/jadwal-saya')
     await user.click(await screen.findByRole('link', { name: 'Hubungkan Akun' }))
+    expect(await heading(SUPERADMIN.name)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Simpan' }))
     expect(await heading('Akun dan Peran')).toBeInTheDocument()
+    expect(await stored(SUPERADMIN.id)).toEqual({ status: 'aktif', role: 'superadmin', helper: SUPERADMIN.name })
   })
 })

@@ -757,8 +757,8 @@ export function createApi(client: SupabaseClient) {
     /** Tanpa helperId, dibuatkan data pembina baru bernama helperName. */
     approveAccount: (id: string, role: Role, helperId: string | null, helperName: string | null) =>
       call<null>('approve_account', { p_id: id, p_role: role, p_helper_id: helperId, p_helper_name: helperName }),
-    changeAccount: (id: string, role: Role, helperId: string | null) =>
-      call<null>('change_account', { p_id: id, p_role: role, p_helper_id: helperId }),
+    changeAccount: (id: string, role: Role, helperId: string | null, helperName: string | null = null) =>
+      call<null>('change_account', { p_id: id, p_role: role, p_helper_id: helperId, ...(helperName !== null && { p_helper_name: helperName }) }),
     setAccountOpen: (id: string, open: boolean) => call<null>('set_account_open', { p_id: id, p_open: open }),
 
     myFlock: () => call<MyFlock>('my_flock'),

@@ -46,7 +46,7 @@ export function MyRoster() {
               <KidTrio className="w-56" />
               <h2 className="mt-4 text-2xl leading-tight">{linked ? copy.none : copy.notLinked}</h2>
               <p className="mt-1 max-w-sm text-lg text-muted">{linked ? copy.noneBody : copy.notLinkedBody}</p>
-              <Link to={!linked && role === 'superadmin' ? '/akun' : '/jadwal'} className="key mt-5" style={keyStyle('primary')}>
+              <Link to={!linked && role === 'superadmin' ? '/akun/saya' : '/jadwal'} className="key mt-5" style={keyStyle('primary')}>
                 {!linked && role === 'superadmin' ? copy.connect : copy.whole}
               </Link>
             </div>

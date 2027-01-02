@@ -87,7 +87,7 @@ export function AccountDetail() {
   return (
     <Loaded page query={accounts}>
       {(all) => {
-        const account = all.find((item) => item.id === accountId)
+        const account = all.find((item) => (accountId === 'saya' ? item.me : item.id === accountId))
         if (!account)
           return (
             <Blank>
@@ -153,10 +153,11 @@ function LeadNote({ helperId }: { helperId: string }) {
 
 const NEW = 'baru'
 function firstChoice(account: Account, likely: ReturnType<typeof likelyHelpers<HelperRecord>>) {
-  if (account.status === 'aktif') return account.helperId ?? ''
-  if (likely.length === 0) return NEW
-  // Kalau tidak yakin, superadmin yang memilih. Salah orang berarti salah jadwal.
-  return likely[0]!.sure && !likely[1]?.sure ? likely[0]!.helper.id : ''
+  if (account.status === 'aktif' && account.helperId) return account.helperId
+  if (likely.length === 0) return account.status === 'aktif' ? '' : NEW
+  // Kalau yakin tunggal, langsung dipilih supaya Super Admin tinggal menekan Simpan.
+  if (likely[0]!.sure && !likely[1]?.sure) return likely[0]!.helper.id
+  return ''
 }
 
 function Settings({ account, free, names }: { account: Account; free: HelperRecord[]; names: string[] }) {
@@ -171,22 +172,25 @@ function Settings({ account, free, names }: { account: Account; free: HelperReco
   const [helperName, setHelperName] = useState(firstName)
   const [checked, setChecked] = useState(false)
   const save = useAction((api, helperId: string | null) =>
-    pending ? api.approveAccount(account.id, role, helperId, helperId ? null : helperName.trim()) : api.changeAccount(account.id, role, helperId),
+    pending
+      ? api.approveAccount(account.id, role, helperId, helperId ? null : helperName.trim())
+      : api.changeAccount(account.id, role, helperId, helper === NEW ? helperName.trim() : null),
   )
   const helperError = pending && helper === '' ? copy.helperMissing : null
-  const nameError = pending && helper === NEW && helperName.trim() === '' ? copy.helperNameMissing : null
-  const unchanged = !pending && role === account.role && helper === (account.helperId ?? '')
+  const nameError = helper === NEW && helperName.trim() === '' ? copy.helperNameMissing : null
+  const savedHelper = account.helperId ?? ''
+  const unchanged = !pending && role === account.role && helper !== NEW && helper === savedHelper
 
   const others = free.filter((item) => !likely.some((match) => match.helper.id === item.id))
   const option = (group: string) => (item: HelperRecord): Option => ({ value: item.id, label: item.name, called: calledAs(item), group, hint: item.active ? undefined : text.helpers.inactive })
   const options: Option[] = [
-    pending ? { value: NEW, label: copy.newHelper } : { value: '', label: copy.noHelper },
+    ...(pending ? [{ value: NEW, label: copy.newHelper }] : [{ value: '', label: copy.noHelper }, { value: NEW, label: copy.newHelper }]),
     ...likely.map((match) => option(copy.likely)(match.helper)),
     ...others.map(option(copy.others)),
   ]
   return (
     <EntryForm
-      unsaved={role !== account.role || helper !== firstHelper || (helper === NEW && helperName !== firstName)}
+      unsaved={role !== account.role || helper !== savedHelper || (helper === NEW && helperName !== firstName)}
       invalid={Boolean(helperError ?? nameError)}
       saving={save.isPending}
       unchanged={unchanged}
@@ -235,7 +239,7 @@ function Settings({ account, free, names }: { account: Account; free: HelperReco
           label={copy.helper}
           error={checked ? helperError : null}
           hint={
-            pending && likely.length > 0 && (helper === NEW || helper === '') ? (
+            !account.helperId && likely.length > 0 && (helper === NEW || helper === '') ? (
               <p className="font-semibold text-warn">{copy.similar(likely.map((match) => match.helper.name).join(', '))}</p>
             ) : (
               branch.features.serviceSchedule && helper !== '' && <p className="text-muted">{copy.helperBody}</p>
@@ -244,7 +248,7 @@ function Settings({ account, free, names }: { account: Account; free: HelperReco
         >
           {(props) => <Select {...props} label={copy.helper} placeholder={copy.pickHelper} options={options} value={helper} onChange={setHelper} />}
         </Field>
-        {pending && helper === NEW && (
+        {helper === NEW && (
           <NameField
             label={copy.helperName}
             placeholder={text.examples.helper}
