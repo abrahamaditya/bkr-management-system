@@ -355,6 +355,27 @@ describe.runIf(branch.features.serviceSchedule)('Jadwal Pelayanan', () => {
     expect(within(info).getAllByRole('listitem').map((item) => item.textContent).sort()).toEqual(['ANAdriel Natakusuma', 'GPGaluh Permadi'])
   })
 
+  it('JD-7 izin per ibadah hanya memberi tanda pada ibadah tersebut', async () => {
+    const user = await server.openAs('superadmin', '/jadwal')
+    await user.click(await screen.findByRole('button', { name: 'Ubah' }))
+    const sheet = await dialog('Minggu, 27 Desember 2026')
+    await user.click(within(sheet).getByRole('checkbox', { name: 'Priskila Wardhana' }))
+    await user.click(within(sheet).getByRole('checkbox', { name: 'Priskila Wardhana' }))
+    const scope = within(sheet).getByRole('group', { name: 'Izin Priskila Wardhana' })
+    expect(within(scope).getByRole('button', { name: 'Sehari Penuh' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(within(scope).getByRole('button', { name: 'Ibadah Reguler II' }))
+    expect(within(scope).getByRole('button', { name: 'Ibadah Reguler II' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(scope).getByRole('button', { name: 'Sehari Penuh' })).toHaveAttribute('aria-pressed', 'false')
+    expect(within(sheet).getByRole('status')).toHaveTextContent('Priskila Wardhana (Ibadah Reguler II)')
+    await user.click(within(sheet).getByRole('button', { name: 'Simpan' }))
+    const info = screen.getByRole('region', { name: 'Minggu, 27 Desember 2026' })
+    await waitFor(() => expect(info).toHaveTextContent('Priskila WardhanaIbadah Reguler II'))
+    await user.click(screen.getByRole('button', { name: 'Ibadah Reguler III' }))
+    const third = await screen.findByRole('region', { name: 'Ibadah Reguler III' })
+    expect(third).toHaveTextContent('Priskila Wardhana')
+    expect(third).not.toHaveTextContent('sedang izin')
+  })
+
   // Alurnya paling panjang di sini, jadi waktunya dilonggarkan untuk laptop yang sedang lambat.
   it('JD-6 membuat hari khusus, mengubah formatnya, lalu menghapusnya', { timeout: 60_000 }, async () => {
     await make()

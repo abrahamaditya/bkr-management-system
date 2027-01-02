@@ -318,6 +318,12 @@ export interface HelperFaith {
   baptized: boolean | null
   cool: string | null
 }
+export interface HelperLeaveItem {
+  day: string
+  blockId: string | null
+  service: string | null
+  time: string | null
+}
 export interface HelperDetail {
   helper: HelperRecord
   /** Selalu null untuk selain Super Admin. */
@@ -325,6 +331,7 @@ export interface HelperDetail {
   /** Mulai hari ini. */
   upcoming: { day: string; service: string; time: string; task: string; note: string | null }[]
   leaves: string[]
+  leaveItems?: HelperLeaveItem[]
 }
 export interface Account {
   id: string
@@ -406,6 +413,8 @@ export interface MyRosterDay {
   title: string | null
   dressCode: string | null
   leave: boolean
+  /** Ibadah tertentu yang diizinkan (ketika bukan izin sehari penuh). */
+  leaveServices?: string[]
   tasks: MyTask[]
 }
 export interface MyTask {
@@ -422,14 +431,20 @@ export interface MyRoster {
   linked: boolean
   days: MyRosterDay[]
 }
+export interface RosterBlockLeave {
+  helperId: string
+  blockId: string
+}
 export interface RosterDay {
   day: string
   /** JD-6: hari ini memakai jadwal khusus. */
   special: boolean
   title: string | null
   dressCode: string | null
-  /** ID pembina yang izin. */
+  /** ID pembina yang izin sehari penuh. */
   leaves: string[]
+  /** Izin per ibadah tertentu. */
+  blockLeaves?: RosterBlockLeave[]
 }
 export interface RosterRow {
   id: string
@@ -785,7 +800,13 @@ export function createApi(client: SupabaseClient) {
     copyDay: (from: string, to: string, blockId: string | null) =>
       call<number>('copy_roster_day', { p_from: from, p_to: to, p_block_id: blockId }),
     saveDay: (day: Omit<RosterDay, 'special'>) =>
-      call<null>('save_roster_day', { p_day: day.day, p_title: day.title, p_dress_code: day.dressCode, p_leaves: day.leaves }),
+      call<null>('save_roster_day', {
+        p_day: day.day,
+        p_title: day.title,
+        p_dress_code: day.dressCode,
+        p_leaves: day.leaves,
+        p_block_leaves: (day.blockLeaves ?? []).map((item) => ({ helper_id: item.helperId, block_id: item.blockId })),
+      }),
     addSpecialDay: (day: string, title: string) => call<null>('add_special_day', { p_day: day, p_title: title }),
     removeSpecialDay: (day: string) => call<null>('remove_special_day', { p_day: day }),
     saveBlock: (block: { id: string | null; name: string; time: string; team: string | null; specialDate: string | null; copyFrom: string | null }) =>

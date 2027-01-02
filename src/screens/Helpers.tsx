@@ -111,7 +111,7 @@ export function HelperProfile() {
   return <Loaded page query={useHelper(helperId)}>{(detail) => (detail ? <Profile detail={detail} /> : <MissingHelper />)}</Loaded>
 }
 
-function Profile({ detail: { helper, faith, upcoming, leaves } }: { detail: HelperDetail }) {
+function Profile({ detail: { helper, faith, upcoming, leaves, leaveItems } }: { detail: HelperDetail }) {
   const { role } = useSession()
   const memberships = membershipsOf(helper, useReportPosts().data)
   const rows: [string, string | null][] = [
@@ -153,9 +153,12 @@ function Profile({ detail: { helper, faith, upcoming, leaves } }: { detail: Help
                 ))}
               </ol>
             )}
-            {leaves.length > 0 && (
+            {(leaveItems?.length ?? leaves.length) > 0 && (
               <p className="mt-3 font-bold text-warn">
-                {text.helpers.leaves}: {leaves.map(formatMediumDate).join(', ')}
+                {text.helpers.leaves}:{' '}
+                {leaveItems && leaveItems.length > 0
+                  ? leaveItems.map((item) => (item.service ? `${formatMediumDate(item.day)} (${item.service})` : formatMediumDate(item.day))).join(', ')
+                  : leaves.map(formatMediumDate).join(', ')}
               </p>
             )}
           </section>

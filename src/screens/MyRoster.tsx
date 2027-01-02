@@ -72,6 +72,11 @@ function Day({ day, next }: { day: MyRosterDay; next: boolean }) {
         <p className={`shrink-0 rounded-full px-3 py-1 bg-track text-sm font-bold ${next ? '' : 'text-muted'}`}>{awayText(today, day.day)}</p>
       </div>
       {day.leave && <p className="mb-4 rounded-2xl bg-warn-soft px-4 py-2.5 leading-snug font-bold text-warn">{copy.leave}</p>}
+      {!day.leave && day.leaveServices && day.leaveServices.length > 0 && (
+        <p className="mb-4 rounded-2xl bg-warn-soft px-4 py-2.5 leading-snug font-bold text-warn">
+          {text.roster.leaveOnly(day.leaveServices.join(', '))}
+        </p>
+      )}
       <div className="grid gap-4">
         {services.map((tasks) => <ServiceCard key={tasks[0]!.time + tasks[0]!.service} tasks={tasks} next={next} />)}
       </div>

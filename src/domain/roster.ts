@@ -65,7 +65,14 @@ export type Board = ReturnType<typeof createBoard>
 /** Jadwal satu bulan yang siap dibaca per tugas dan per orang. */
 export function createBoard(roster: Roster) {
   const people = new Map(roster.people.map((person) => [person.id, person]))
-  const leaves = new Map(roster.days.map((day) => [day.day, new Set(day.leaves)]))
+  const fullLeaves = new Map(roster.days.map((day) => [day.day, new Set(day.leaves)]))
+  const blockLeaves = new Map<string, Set<string>>()
+  for (const day of roster.days) {
+    for (const item of day.blockLeaves ?? []) {
+      const key = `${day.day} ${item.blockId}`
+      blockLeaves.set(key, (blockLeaves.get(key) ?? new Set()).add(item.helperId))
+    }
+  }
   const place = new Map(roster.blocks.flatMap((block) => block.rows.map((row) => [row.id, { block, row }] as const)))
   const cells = new Map<string, Roster['entries']>()
   /** Tanggal dan pembina, ke semua tugasnya hari itu. */
@@ -87,7 +94,7 @@ export function createBoard(roster: Roster) {
   function problemsOf(helperId: string, block: RosterBlock, day: string): Problem[] {
     const problems: Problem[] = []
     const time = timeOn(roster, block, day) ?? block.time
-    if (leaves.get(day)?.has(helperId)) problems.push({ type: 'leave' })
+    if (fullLeaves.get(day)?.has(helperId) || blockLeaves.get(`${day} ${block.id}`)?.has(helperId)) problems.push({ type: 'leave' })
     if (people.get(helperId)?.active === false) problems.push({ type: 'inactive' })
     const others = new Map((work.get(`${day} ${helperId}`) ?? []).map((item) => [item.block.id, item.block]))
     for (const other of others.values())

@@ -244,7 +244,7 @@ Bentuknya mengikuti spreadsheet jadwal bulanan yang dipakai sekarang.
 | JD-4 | Saat memilih nama, urutannya: pasukan ibadah itu, yang tidak izin atau bertabrakan, lalu yang paling jarang melayani bulan itu. Melayani dihitung sekali per ibadah. | MDL | Berubah |
 | JD-5 | Menyalin jadwal hanya mengisi tugas yang masih kosong. Pembina yang izin atau tidak aktif dilewati. | MDL | Berubah |
 | JD-6 | Hari khusus seperti Natal punya jadwal sendiri yang menggantikan jadwal biasa di tanggal itu. Isinya mulai dari salinan format mingguan, dan nama yang sudah diisi ikut pindah. Kegiatannya ikut berganti (JD-12). | MDL | Berubah |
-| JD-7 | Setiap tanggal punya dress code dan daftar izin. Izin berlaku sehari penuh. Di spreadsheet, izin ditulis per ibadah. | MDL | Berubah |
+| JD-7 | Setiap tanggal punya dress code dan daftar izin. Izin bisa berlaku sehari penuh atau hanya untuk ibadah tertentu di tanggal itu. | MDL | Berubah |
 | JD-8 | Menghapus tugas atau ibadah dari format ikut menghapus jadwalnya mulai hari ini. Jadwal yang sudah lewat tetap tersimpan. Kegiatannya mengikuti JD-12. | MDL | Berubah |
 | JD-9 | Jadwal yang dibagikan hanya berisi nama, tanpa nomor HP. | MDL | Berubah |
 | JD-10 | Setiap kakak, termasuk Super Admin, punya Jadwal Saya: tugasnya sendiri mulai hari ini, dengan jam ibadah, dress code, dan izinnya. | MDL | Berubah |
