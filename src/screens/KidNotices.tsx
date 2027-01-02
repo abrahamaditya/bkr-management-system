@@ -22,12 +22,12 @@ const MARKS = {
 } as const
 type Mark = keyof typeof MARKS
 
-/** Di bawah nama anak di dalam daftar. */
-export const KidMarks = ({ data, card }: Record<Mark, boolean>) => {
+/** Di bawah nama anak di dalam daftar, atau di sisi kanan baris daftar hadir (`end`). */
+export const KidMarks = ({ data, card, end = false }: Record<Mark, boolean> & { end?: boolean }) => {
   const marks = [data && 'data', card && 'card'].filter((mark) => mark !== false) as Mark[]
   if (marks.length === 0) return null
   return (
-    <span className="mt-0.5 flex flex-wrap gap-x-3.5 text-sm leading-snug font-bold">
+    <span className={`mt-0.5 flex flex-wrap gap-x-3.5 gap-y-0.5 text-sm leading-snug font-bold ${end ? 'sm:mt-0 sm:flex-col sm:items-end' : ''}`}>
       {marks.map((mark) => {
         const { icon: Icon, tone, title } = MARKS[mark]
         return (
@@ -40,7 +40,7 @@ export const KidMarks = ({ data, card }: Record<Mark, boolean>) => {
     </span>
   )
 }
-export const NoticeMarks = ({ kid }: { kid: KidSummary | undefined }) => kid && <KidMarks data={lacksData(kid)} card={cardWaits(kid)} />
+export const NoticeMarks = ({ kid, end = false }: { kid: KidSummary | undefined; end?: boolean }) => kid && <KidMarks data={lacksData(kid)} card={cardWaits(kid)} end={end} />
 
 interface Props {
   kid: KidSummary

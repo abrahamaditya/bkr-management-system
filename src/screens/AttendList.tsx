@@ -26,14 +26,19 @@ export interface Person {
 }
 
 /** Di bawah nama, sama seperti di Daftar Anak. */
-const KidId = ({ children }: { children: string }) => <span className="mt-0.5 block text-[0.95rem] leading-snug text-muted tabular-nums"><Highlight>{children}</Highlight></span>
+const KidId = ({ children, inline = false }: { children: string; inline?: boolean }) => (
+  <span className={`mt-0.5 text-[0.95rem] leading-snug text-muted tabular-nums ${inline ? 'inline-block' : 'block'}`}>
+    <Highlight>{children}</Highlight>
+  </span>
+)
 
 export function KidMeta({ id, birthDate, groupName }: { id: string; birthDate: string | null; groupName: string | null }) {
   const { today } = useData()
   return (
     <>
-      <KidId>{id}</KidId>
-      <span className="block truncate text-[0.95rem] leading-snug text-muted">
+      <KidId inline>{id}</KidId>
+      <span className="inline-block max-w-full truncate align-bottom text-[0.95rem] leading-snug text-muted">
+        <span aria-hidden="true" className="mx-1.5">·</span>
         {ageText(ageOn(birthDate, today))}
         {groupName && `, ${groupName}`}
       </span>
@@ -75,7 +80,7 @@ const Entry = memo(({ item, service, kid, waiting = false }: { item: ListedKid; 
     <span className={`flex shrink-0 items-center self-stretch border-r-2 border-line pr-2 ${branch.features.scan ? 'w-20' : 'w-16'}`}>
       {recordedLate(service, new Date(item.attendedAt)) ? <span className="text-sm font-bold text-muted">{text.attend.late.mark}</span> : <CheckedIn start at={item.attendedAt} method={item.method} />}
     </span>
-    <About item={item} service={service} note={<NoticeMarks kid={kid} />} />
+    <About item={item} service={service} note={<NoticeMarks kid={kid} end />} />
     {waiting && <CloudOff size={20} strokeWidth={2.8} className="shrink-0 text-warn" aria-label={text.unsent.mark} />}
   </div>
 ))
@@ -84,12 +89,21 @@ const Entry = memo(({ item, service, kid, waiting = false }: { item: ListedKid; 
 function About({ item, service, note }: { item: ListedKid; service: ServiceTime; note?: ReactNode }) {
   const at = new Date(item.attendedAt)
   return (
-    <span className="min-w-0 flex-1">
+    <span className="min-w-0 flex-1 sm:flex sm:items-center sm:justify-between sm:gap-x-4">
+      <span className="block min-w-0 flex-1">
         <span className="block row-title"><Highlight>{item.name}</Highlight></span>
-        {item.former ? <><KidId>{item.kidId}</KidId><span className="block text-[0.95rem] leading-snug text-muted">{text.attend.former}</span></> : <KidMeta {...item} id={item.kidId} />}
-        {note}
+        {item.former ? (
+          <>
+            <KidId>{item.kidId}</KidId>
+            <span className="block text-[0.95rem] leading-snug text-muted">{text.attend.former}</span>
+          </>
+        ) : (
+          <KidMeta {...item} id={item.kidId} />
+        )}
         {recordedLate(service, at) && <span className="block text-[0.95rem] text-muted">{text.profile.recorded(formatShortDate(jakartaDate(at)), formatClock(at))}</span>}
       </span>
+      {note && <span className="mt-1 block shrink-0 sm:mt-0 sm:text-right">{note}</span>}
+    </span>
   )
 }
 
@@ -97,7 +111,7 @@ function About({ item, service, note }: { item: ListedKid; service: ServiceTime;
 const Boxes = ({ side, children }: { side: boolean; children: ReactNode }) => (
   <ul className={`grid gap-2.5 ${side ? 'min-h-0 auto-rows-max overflow-y-auto overscroll-contain rounded-3xl [scrollbar-width:thin]' : ''}`}>{children}</ul>
 )
-const box = (side: boolean) => `[contain-intrinsic-size:auto_6rem] [content-visibility:auto] ${side ? 'rounded-3xl bg-surface' : 'rounded-[1.75rem] bg-tile'}`
+const box = (side: boolean) => `[contain-intrinsic-size:auto_4.5rem] [content-visibility:auto] ${side ? 'rounded-3xl bg-surface' : 'rounded-[1.75rem] bg-tile'}`
 
 /** Di panel samping jumlahnya sudah ada di pilihannya, jadi cukup urutan dan filternya. */
 function Tools<T>({ tools, side }: { tools: ListTools<T>; side: boolean }) {
