@@ -11,7 +11,7 @@ import { Select, type Option } from '../components/picker'
 import { LinkRow, Rows } from '../components/rows'
 import { Avatar, Button, Dismiss, keyStyle, Sheet } from '../components/ui'
 import { branch } from '../config/current'
-import type { Account, HelperRecord } from '../data/api'
+import type { Account, HelperRecord, HelperSyncField } from '../data/api'
 import { useAction } from '../data/provider'
 import { useAccounts, useHelpers } from '../data/roster'
 import { useLeads, useReportPosts } from '../data/service-report'
@@ -152,6 +152,44 @@ function LeadNote({ helperId }: { helperId: string }) {
 }
 
 const NEW = 'baru'
+interface SyncDiff {
+  key: HelperSyncField
+  label: string
+  from: string | null
+  to: string
+  empty: boolean
+}
+const cleanVal = (value: string | null | undefined) => (value ?? '').trim()
+function helperDiffs(account: Account, target: HelperRecord | undefined): SyncDiff[] {
+  if (!target) return []
+  const items: SyncDiff[] = []
+  if (cleanVal(target.name).toLowerCase() !== cleanVal(account.fullName).toLowerCase()) {
+    items.push({ key: 'name', label: copy.syncFields.name, from: target.name, to: account.fullName, empty: false })
+  }
+  const helperNick = cleanVal(target.nickname)
+  if (helperNick.toLowerCase() !== cleanVal(account.nickname).toLowerCase()) {
+    items.push({
+      key: 'nickname',
+      label: copy.syncFields.nickname,
+      from: helperNick ? text.account.kak(helperNick) : null,
+      to: text.account.kak(account.nickname),
+      empty: !helperNick,
+    })
+  }
+  const helperBirth = target.birthDate ?? ''
+  if (helperBirth !== account.birthDate) {
+    items.push({
+      key: 'birth_date',
+      label: copy.syncFields.birth_date,
+      from: helperBirth ? formatMediumDate(helperBirth) : null,
+      to: formatMediumDate(account.birthDate),
+      empty: !helperBirth,
+    })
+  }
+  return items
+}
+const defaultAccepted = (diffs: SyncDiff[]): HelperSyncField[] => diffs.filter((item) => item.empty).map((item) => item.key)
+
 function firstChoice(account: Account, likely: ReturnType<typeof likelyHelpers<HelperRecord>>) {
   if (account.status === 'aktif' && account.helperId) return account.helperId
   if (likely.length === 0) return account.status === 'aktif' ? '' : NEW
@@ -171,15 +209,28 @@ function Settings({ account, free, names }: { account: Account; free: HelperReco
   const [firstName] = useState(() => (names.includes(account.nickname.toLowerCase()) ? account.fullName : account.nickname))
   const [helperName, setHelperName] = useState(firstName)
   const [checked, setChecked] = useState(false)
-  const save = useAction((api, helperId: string | null) =>
-    pending
-      ? api.approveAccount(account.id, role, helperId, helperId ? null : helperName.trim())
-      : api.changeAccount(account.id, role, helperId, helper === NEW ? helperName.trim() : null),
-  )
+  const selectedHelper = helper !== '' && helper !== NEW ? free.find((item) => item.id === helper) : undefined
+  const diffs = helperDiffs(account, selectedHelper)
+  const [accepted, setAccepted] = useState<HelperSyncField[]>(() => defaultAccepted(helperDiffs(account, free.find((item) => item.id === firstHelper))))
+  const changeHelper = (next: string) => {
+    setHelper(next)
+    const nextTarget = next !== '' && next !== NEW ? free.find((item) => item.id === next) : undefined
+    setAccepted(defaultAccepted(helperDiffs(account, nextTarget)))
+  }
+  const toggleField = (key: HelperSyncField) =>
+    setAccepted((now) => (now.includes(key) ? now.filter((item) => item !== key) : [...now, key]))
+
+  const save = useAction((api, helperId: string | null) => {
+    const apply = helperId ? accepted : null
+    return pending
+      ? api.approveAccount(account.id, role, helperId, helperId ? null : helperName.trim(), apply)
+      : api.changeAccount(account.id, role, helperId, helper === NEW ? helperName.trim() : null, apply)
+  })
   const helperError = pending && helper === '' ? copy.helperMissing : null
   const nameError = helper === NEW && helperName.trim() === '' ? copy.helperNameMissing : null
   const savedHelper = account.helperId ?? ''
-  const unchanged = !pending && role === account.role && helper !== NEW && helper === savedHelper
+  const hasSyncUpdate = Boolean(selectedHelper && accepted.length > 0)
+  const unchanged = !pending && role === account.role && helper !== NEW && helper === savedHelper && !hasSyncUpdate
 
   const others = free.filter((item) => !likely.some((match) => match.helper.id === item.id))
   const option = (group: string) => (item: HelperRecord): Option => ({ value: item.id, label: item.name, called: calledAs(item), group, hint: item.active ? undefined : text.helpers.inactive })
@@ -190,7 +241,7 @@ function Settings({ account, free, names }: { account: Account; free: HelperReco
   ]
   return (
     <EntryForm
-      unsaved={role !== account.role || helper !== savedHelper || (helper === NEW && helperName !== firstName)}
+      unsaved={role !== account.role || helper !== savedHelper || (helper === NEW && helperName !== firstName) || hasSyncUpdate}
       invalid={Boolean(helperError ?? nameError)}
       saving={save.isPending}
       unchanged={unchanged}
@@ -246,8 +297,35 @@ function Settings({ account, free, names }: { account: Account; free: HelperReco
             )
           }
         >
-          {(props) => <Select {...props} label={copy.helper} placeholder={copy.pickHelper} options={options} value={helper} onChange={setHelper} />}
+          {(props) => <Select {...props} label={copy.helper} placeholder={copy.pickHelper} options={options} value={helper} onChange={changeHelper} />}
         </Field>
+        {diffs.length > 0 && (
+          <fieldset className="rounded-2xl border-2 border-line bg-tile p-4">
+            <legend className="px-1 font-bold">{copy.syncTitle}</legend>
+            <p className="mb-3 text-[0.95rem] leading-snug text-muted">{copy.syncBody}</p>
+            <div className="divide-y divide-line">
+              {diffs.map((item) => {
+                const on = accepted.includes(item.key)
+                return (
+                  <label key={item.key} className="flex cursor-pointer items-start gap-3 py-2.5 first:pt-0 last:pb-0">
+                    <input type="checkbox" checked={on} onChange={() => toggleField(item.key)} className="checkbox mt-0.5" />
+                    <span className="min-w-0 flex-1 leading-snug">
+                      <span className="block font-bold">{item.label}</span>
+                      <span className="mt-0.5 block text-[0.95rem]">
+                        <span className={on ? 'text-muted line-through' : 'font-semibold text-ink'}>
+                          {item.from ?? copy.syncEmpty}
+                        </span>
+                        <span aria-hidden="true" className="mx-2 text-muted">→</span>
+                        <span className={on ? 'font-bold text-primary' : 'text-muted'}>{item.to}</span>
+                      </span>
+                    </span>
+                  </label>
+                )
+              })}
+            </div>
+            <p className="mt-3 text-xs text-muted">{copy.syncNote}</p>
+          </fieldset>
+        )}
         {helper === NEW && (
           <NameField
             label={copy.helperName}

@@ -324,6 +324,7 @@ export interface HelperLeaveItem {
   service: string | null
   time: string | null
 }
+export type HelperSyncField = 'name' | 'nickname' | 'birth_date'
 export interface HelperDetail {
   helper: HelperRecord
   /** Selalu null untuk selain Super Admin. */
@@ -770,10 +771,22 @@ export function createApi(client: SupabaseClient) {
 
     accounts: () => call<Account[]>('account_list'),
     /** Tanpa helperId, dibuatkan data pembina baru bernama helperName. */
-    approveAccount: (id: string, role: Role, helperId: string | null, helperName: string | null) =>
-      call<null>('approve_account', { p_id: id, p_role: role, p_helper_id: helperId, p_helper_name: helperName }),
-    changeAccount: (id: string, role: Role, helperId: string | null, helperName: string | null = null) =>
-      call<null>('change_account', { p_id: id, p_role: role, p_helper_id: helperId, ...(helperName !== null && { p_helper_name: helperName }) }),
+    approveAccount: (id: string, role: Role, helperId: string | null, helperName: string | null, applyFields: HelperSyncField[] | null = null) =>
+      call<null>('approve_account', {
+        p_id: id,
+        p_role: role,
+        p_helper_id: helperId,
+        p_helper_name: helperName,
+        ...(applyFields !== null && { p_apply_fields: applyFields }),
+      }),
+    changeAccount: (id: string, role: Role, helperId: string | null, helperName: string | null = null, applyFields: HelperSyncField[] | null = null) =>
+      call<null>('change_account', {
+        p_id: id,
+        p_role: role,
+        p_helper_id: helperId,
+        ...(helperName !== null && { p_helper_name: helperName }),
+        ...(applyFields !== null && { p_apply_fields: applyFields }),
+      }),
     setAccountOpen: (id: string, open: boolean) => call<null>('set_account_open', { p_id: id, p_open: open }),
 
     myFlock: () => call<MyFlock>('my_flock'),

@@ -109,6 +109,28 @@ describe('AK-10 Akun dan Peran', () => {
     await heading('Akun dan Peran')
     expect(await stored(SUPERADMIN.id)).toEqual({ status: 'aktif', role: 'superadmin', helper: SUPERADMIN.name })
   })
+  it('PB-6 Super Admin memilih field mana yang diperbarui dari data akun ke data pembina', async () => {
+    await server.query(
+      "update public.profiles set full_name = 'Aurelia Mahesti Putri', nickname = 'Lia', birth_date = '1998-05-12' where user_id = $1",
+      [PEMBINA.id],
+    )
+    const user = await server.openAs('superadmin', `/akun/${PEMBINA.id}`)
+    expect(await screen.findByText('Perbarui Data Pembina dari Akun?')).toBeInTheDocument()
+    const save = screen.getByRole('button', { name: 'Simpan' })
+    // Semua kolom pembina sudah terisi, jadi default-nya tidak menimpa sampai dicentang.
+    expect(save).toBeDisabled()
+    await user.click(screen.getByRole('checkbox', { name: /^Nama Panggilan/ }))
+    expect(save).toBeEnabled()
+    await user.click(save)
+    await heading('Akun dan Peran')
+    const [updated] = await server.query<{ name: string; nickname: string; birth_date: string }>(
+      'select h.name, h.nickname, h.birth_date::text from public.profiles p join public.helpers h on h.id = p.helper_id where p.user_id = $1',
+      [PEMBINA.id],
+    )
+    expect(updated?.name).toBe(PEMBINA.name)
+    expect(updated?.nickname).toBe('Lia')
+    expect(updated?.birth_date).not.toBe('1998-05-12')
+  })
   it('AK-11 menonaktifkan akun mengeluarkan pemiliknya', async () => {
     const user = await server.openAs('superadmin', `/akun/${PEMBINA.id}`)
     await user.click(await screen.findByRole('button', { name: 'Nonaktifkan Akun' }))
