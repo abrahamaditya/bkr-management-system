@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react'
+import loginStage from '../assets/login-stage.webp'
 import { Peekers } from '../components/Art'
 import { Button } from '../components/ui'
 import { branch } from '../config/current'
@@ -43,6 +44,12 @@ export function Login({ problem: initial }: { problem?: SignInProblem }) {
 
   return (
     <Backdrop
+      bg={
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[62dvh] overflow-hidden sm:h-[68dvh]">
+          <img src={loginStage} alt="" className="h-full w-full object-cover object-center opacity-22" />
+          <div className="absolute inset-0 bg-linear-to-b from-stage/10 via-stage/45 to-stage" />
+        </div>
+      }
       top={
         <div className="flex flex-col items-center text-center">
           <img src="/logo-bkr.webp" alt="" width={80} height={80} />
