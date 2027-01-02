@@ -58,8 +58,8 @@ describe('Laporan kehadiran', () => {
     expect(data).toMatchObject({ services: 5, days: 4, attendance: 5, average: 2 })
     expect(data.weeks.map((week) => [week.first, week.missing])).toEqual([['2026-11-29', false], ['2026-12-06', true], ['2026-12-13', true], ['2026-12-20', false]])
     expect(data.by_name).toEqual([
-      { name: 'Ibadah Pagi', held: 2, attendance: 3, average: 2, dates: [['2026-11-29', 2, '09:00']], incomplete: [['2026-12-06', 1, '09:00']] },
-      { name: 'Ibadah Sore', held: 3, attendance: 2, average: 2, dates: [['2026-12-20', 2, '16:30']], incomplete: [['2026-12-13', 0, '17:00'], ['2026-12-20', 0, '17:00']] },
+      { name: 'Ibadah Sore', held: 3, attendance: 2, average: 2, dates: [['2026-12-20', 2, '16:30']], incomplete: [['2026-12-13', 0, '17:00'], ['2026-12-20', 0, '17:00']], merged: [] },
+      { name: 'Ibadah Pagi', held: 2, attendance: 3, average: 2, dates: [['2026-11-29', 2, '09:00']], incomplete: [['2026-12-06', 1, '09:00']], merged: [] },
     ])
     // Andi hadir di hari yang tidak lengkap, jadi harinya dihitung untuknya. Untuk Budi tidak.
     const rows = await call<{ id: string; present: number; possible: number }[]>('public.kid_days_report($1)', [SCOPE])
@@ -76,7 +76,7 @@ describe('Laporan kehadiran', () => {
     await service('Ibadah Reguler V', '2026-05-31', '16:30', [b])
     const all = await report()
     expect(all).toMatchObject({ services: 4, attendance: 5, kids: 2, service_average: 1.3, counted_from: [[IV, '2026-05-31']], times: [[a, 3], [b, 2]] })
-    expect(all.by_name.find((item) => item.name === IV)).toEqual({ name: IV, held: 1, attendance: 1, average: 1, dates: [['2026-05-31', 1, '13:30']], incomplete: [] })
+    expect(all.by_name.find((item) => item.name === IV)).toEqual({ name: IV, held: 1, attendance: 1, average: 1, dates: [['2026-05-31', 1, '13:30']], incomplete: [], merged: [] })
     expect(all.by_name.find((item) => item.name === 'Ibadah Reguler V')).toMatchObject({ held: 2, attendance: 2 })
     // Yang dipilih namanya: semua angkanya sejak tanggal itu.
     const only = (from: string | null, to: string | null) => call<Report>('public.attendance_report($1, $2, $3, $4)', [SCOPE, from, to, [IV]])
@@ -112,9 +112,9 @@ describe('Laporan kehadiran', () => {
       // Rabu dan Minggu berada di minggu yang sama.
       weeks: [{ first: '2026-11-29', last: '2026-11-29', kids: 1, missing: false }, { first: '2026-12-16', last: '2026-12-20', kids: 3, missing: false }],
       by_name: [
-        { name: 'Ibadah Pagi', held: 2, attendance: 4, average: 2, dates: [['2026-11-29', 1, '09:00'], ['2026-12-20', 3, '09:00']], incomplete: [] },
-        { name: 'Menara Doa', held: 1, attendance: 2, average: 2, dates: [['2026-12-16', 2, '18:00']], incomplete: [] },
-        { name: 'Ibadah Sore', held: 1, attendance: 1, average: 1, dates: [['2026-12-20', 1, '17:00']], incomplete: [] },
+        { name: 'Ibadah Pagi', held: 2, attendance: 4, average: 2, dates: [['2026-11-29', 1, '09:00'], ['2026-12-20', 3, '09:00']], incomplete: [], merged: [] },
+        { name: 'Menara Doa', held: 1, attendance: 2, average: 2, dates: [['2026-12-16', 2, '18:00']], incomplete: [], merged: [] },
+        { name: 'Ibadah Sore', held: 1, attendance: 1, average: 1, dates: [['2026-12-20', 1, '17:00']], incomplete: [], merged: [] },
       ],
       service_average: 1.8,
       counted_from: [],
