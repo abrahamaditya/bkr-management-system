@@ -9,7 +9,7 @@ import { useData } from '../data/provider'
 import { useAttendanceReport } from '../data/report'
 import { useHelpers } from '../data/roster'
 import { splitRange } from '../domain/filter'
-import { countedNote, kidTimes, type AttendanceView } from '../report/attendance'
+import { countedNote, kidTimes, mergedNote, type AttendanceView } from '../report/attendance'
 import { cardsPart } from '../report/card-recap'
 import type { Part } from '../report/content'
 import { helperTimes, helpersPart } from '../report/helpers'
@@ -57,7 +57,7 @@ export function Attendance({ data, kids, part, view, look, about, tools, stale, 
   const [kidRange, helperRange] = [useRange('kali'), useRange('kakak')]
   const listed = kidRange.range !== null
   const times = useMemo(() => (listed ? kidTimes(data, kids) : null), [listed, data, kids])
-  if (!part) return <NoMatch tools={tools}>{countedNote(data) || text.services.noMatch}</NoMatch>
+  if (!part) return <NoMatch tools={tools}>{countedNote(data) || mergedNote(data) || text.services.noMatch}</NoMatch>
   return (
     <>
       <PartView

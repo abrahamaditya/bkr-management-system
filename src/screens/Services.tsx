@@ -139,15 +139,17 @@ function Day({ date, services, titled = false }: { date: string; services: Timed
 function Tile({ service }: { service: TimedService }) {
   const look = serviceLook(service.name)
   const { status } = service
+  const merged = Boolean(service.mergedInto)
+  const live = status === 'live' && !merged
   const report = reportStatusOf(service)
   return (
-    <li className="relative flex flex-col rounded-[1.75rem]" style={{ background: status === 'live' ? POPS[look.tint] : TINTS[look.tint][0] }}>
+    <li className="relative flex flex-col rounded-[1.75rem]" style={{ background: live ? POPS[look.tint] : TINTS[look.tint][0] }}>
       <Link to={`/absen/${service.id}`} className={`flex min-h-42 flex-1 flex-col rounded-[1.75rem] p-4 sm:min-h-38 ${report ? 'pb-3' : ''}`}>
-        <Puppet {...look} mood={status === 'ended' ? 'happy' : 'open'} place="tile" className={report ? 'puppet-behind' : ''} />
+        <Puppet {...look} mood={status === 'ended' || merged ? 'happy' : 'open'} place="tile" className={report ? 'puppet-behind' : ''} />
         <span className="font-display text-lg leading-tight font-bold tabular-nums">{dotted(service.time)}</span>
         <span className="mt-0.5 row-title text-balance"><Highlight>{service.name}</Highlight></span>
-        {status === 'live' && <Live />}
-        {status === 'upcoming' ? <span className="text-[0.95rem] leading-snug text-muted">{copy.status.upcoming}</span> : <span className="mt-auto pt-3 pr-13.5 sm:pr-20"><Present service={service} /></span>}
+        {live && <Live />}
+        {status === 'upcoming' && !merged ? <span className="text-[0.95rem] leading-snug text-muted">{copy.status.upcoming}</span> : <span className="mt-auto pt-3 pr-13.5 sm:pr-20"><Present service={service} /></span>}
       </Link>
       {report && (
         <ReportLink
@@ -163,10 +165,10 @@ function Tile({ service }: { service: TimedService }) {
   )
 }
 
-/** Angka hadirnya yang paling dicari, jadi paling besar. KG-11: yang tidak ada catatannya tidak ditulis nol. */
+/** Angka hadirnya yang paling dicari, jadi paling besar. KG-11 & KG-13: yang tidak ada catatannya atau digabung tidak ditulis nol. */
 const Present = ({ service, row = false }: { service: Service; row?: boolean }) =>
-  service.incomplete && service.present === 0 ? (
-    <span className={`leading-snug font-bold text-muted ${row ? 'text-sm' : 'text-[0.95rem]'}`}>{text.today.attended(service)}</span>
+  service.mergedInto || (service.incomplete && service.present === 0) ? (
+    <span className={`block leading-snug font-bold text-muted ${row ? 'text-sm' : 'text-[0.95rem]'}`}>{text.today.attended(service)}</span>
   ) : (
     <>
       <span className={`block font-display leading-none font-bold tabular-nums ${row ? 'text-2xl' : 'text-[2rem]'}`}>{service.present}</span>{' '}
@@ -195,6 +197,7 @@ const EditLink = ({ service }: { service: TimedService }) =>
 /** Dipakai kalau urutannya bukan tanggal, jadi tanggalnya ikut ditulis. */
 function Row({ service }: { service: TimedService }) {
   const { status } = service
+  const merged = Boolean(service.mergedInto)
   const report = reportStatusOf(service)
   return (
     <li className="py-1.5">
@@ -204,11 +207,11 @@ function Row({ service }: { service: TimedService }) {
           <span className="min-w-0 flex-1">
             <span className="block row-title"><Highlight>{service.name}</Highlight></span>
             <span className="block text-sm leading-snug text-muted sm:text-[0.95rem]">
-              {formatMediumDate(service.date)}, {dotted(service.time)}{status === 'upcoming' && `, ${lowerFirst(copy.status.upcoming)}`}
+              {formatMediumDate(service.date)}, {dotted(service.time)}{status === 'upcoming' && !merged && `, ${lowerFirst(copy.status.upcoming)}`}
             </span>
-            {status === 'live' && <Live />}
+            {status === 'live' && !merged && <Live />}
           </span>{' '}
-          {status !== 'upcoming' && <span className="max-w-24 shrink-0 text-right"><Present service={service} row /></span>}
+          {(status !== 'upcoming' || merged) && <span className={`${merged ? 'max-w-40' : 'max-w-24'} shrink-0 text-right`}><Present service={service} row /></span>}
         </Link>
         <EditLink service={service} />
       </div>

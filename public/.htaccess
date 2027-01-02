@@ -1,0 +1,34 @@
+# Ikut disalin ke hasil build dan dibaca Apache di hosting cPanel.
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+
+  # Kamera, notifikasi, dan pemasangan di HP hanya jalan lewat HTTPS.
+  RewriteCond %{HTTPS} off
+  RewriteCond %{REQUEST_URI} !^/\.well-known/
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+  # Alamat halaman seperti /anak dibuka oleh aplikasi. Berkas yang tidak ada tetap 404.
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule !\.[A-Za-z0-9]+$ index.html [L]
+</IfModule>
+
+<IfModule mod_mime.c>
+  AddType application/wasm .wasm
+  AddType application/manifest+json .webmanifest
+</IfModule>
+
+<IfModule mod_headers.c>
+  # Ditanyakan ulang setiap dibuka, supaya HP tidak tertahan di versi lama.
+  Header set Cache-Control "no-cache"
+  # Nama berkas ini berubah kalau isinya berubah, jadi boleh disimpan lama.
+  <FilesMatch "-[A-Za-z0-9_-]{8}\.(js|css|woff2|ttf|webp|jpg|png|svg|wasm)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+</IfModule>
+
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/json application/manifest+json application/wasm image/svg+xml
+</IfModule>

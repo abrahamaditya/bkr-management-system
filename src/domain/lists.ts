@@ -175,18 +175,19 @@ export function serviceFields(services: TimedService[]): FilterField<TimedServic
     { key: 'tanggal', label: copy.date, kind: 'date', of: (service) => service.date, future: true },
     ...(days.length > 1 ? [oneOf<TimedService>('hari', copy.day, days.map((day) => [day.toLowerCase(), day, (service: TimedService) => weekday(service.date) === day] as const))] : []),
     hourField<TimedService>(copy.hour, (service) => service.time),
-    { key: 'hadir', label: copy.present, kind: 'number', unit: 'anak', of: (service) => (service.status === 'upcoming' || (service.incomplete && service.present === 0) ? null : service.present) },
-    // KG-11
+    { key: 'hadir', label: copy.present, kind: 'number', unit: 'anak', of: (service) => (service.status === 'upcoming' || service.mergedInto != null || (service.incomplete && service.present === 0) ? null : service.present) },
+    // KG-11 dan KG-13
     ...(branch.features.incompleteAttendance ? [oneOf<TimedService>('kehadiran', copy.attendance, [
-      ['lengkap', copy.complete, (service: TimedService) => service.status === 'ended' && !service.incomplete],
+      ['lengkap', copy.complete, (service: TimedService) => service.status === 'ended' && !service.incomplete && !service.mergedInto],
       ['tidak-lengkap', copy.incomplete, (service: TimedService) => service.incomplete],
+      ...(branch.features.mergedService ? [['digabung', copy.mergedService, (service: TimedService) => service.mergedInto != null] as const] : []),
     ] as const)] : []),
     ...(services.some((service) => reportStatusOf(service)) ? [oneOf<TimedService>('laporan', text.serviceReport.filter, REPORT_STATUSES.map((id) => [id, text.serviceReport.status[id], (service: TimedService) => reportStatusOf(service) === id] as const))] : []),
   ]
 }
 const byStart = (a: Service, b: Service) => a.time.localeCompare(b.time) || byName(a, b)
-/** Yang belum mulai atau kehadirannya tidak lengkap tidak bisa dibandingkan, jadi selalu di bawah. */
-const presentOf = (service: TimedService) => (service.status === 'upcoming' || service.incomplete ? null : service.present)
+/** Yang belum mulai, digabung, atau kehadirannya tidak lengkap tidak bisa dibandingkan, jadi selalu di bawah. */
+const presentOf = (service: TimedService) => (service.status === 'upcoming' || service.incomplete || service.mergedInto != null ? null : service.present)
 export const SERVICE_SORTS: SortOption<TimedService>[] = [
   { id: 'terbaru', label: text.filter.sorts.newest, compare: (a, b) => b.date.localeCompare(a.date) || byStart(a, b) },
   { id: 'terlama', label: text.filter.sorts.oldestDate, compare: (a, b) => a.date.localeCompare(b.date) || byStart(a, b) },

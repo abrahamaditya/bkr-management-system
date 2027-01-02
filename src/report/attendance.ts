@@ -49,17 +49,39 @@ function averageOf(services: Service[]): number | null {
 }
 const averageStat = (label: string, value: number | null) => (value === null ? stat(label, 0, '-') : stat(label, value))
 const heldText = (services: Service[]) => t.timesHeld(services.reduce((sum, item) => sum + item.held, 0), services.reduce((sum, item) => sum + item.incomplete.length, 0))
-/** Semua tanggalnya, termasuk yang kehadirannya tidak lengkap. */
-const everyDate = (item: Service) => [...item.dates, ...item.incomplete.filter(([date]) => !item.dates.some(([day]) => day === date))].sort(([a], [b]) => a.localeCompare(b))
+/** Semua tanggalnya, termasuk yang kehadirannya tidak lengkap atau digabung. */
+const everyDate = (item: Service) =>
+  [
+    ...item.dates,
+    ...item.incomplete.filter(([date]) => !item.dates.some(([day]) => day === date)),
+    ...(item.merged ?? [])
+      .filter(([date]) => !item.dates.some(([day]) => day === date) && !item.incomplete.some(([day]) => day === date))
+      .map(([date, time]): [string, number, string] => [date, 0, time]),
+  ].sort(([a], [b]) => a.localeCompare(b))
 /** Jamnya hanya ditulis kalau di tanggal itu ada ibadah lain yang namanya sama. */
 const incompleteDays = (item: Service) =>
   item.incomplete.map(([date, , time]) => (item.dates.some(([day]) => day === date) ? t.incomplete.at(formatShortDate(date), dotted(time)) : formatShortDate(date)))
 const incompleteOf = (services: Service[]) => services.flatMap((item) => incompleteDays(item).map((day) => `${item.name} ${day}`))
-/** LP-16: yang tidak lengkap disebut satu per satu di keterangan halamannya. */
-const noted = (note: string, items: string[], sentence: (items: string[]) => string) => (items.length > 0 ? `${note}. ${sentence(items)}` : note)
+const mergedDays = (item: Service) =>
+  (item.merged ?? []).map(([date, time, into]) =>
+    t.merged.item(item.dates.some(([day]) => day === date) ? t.incomplete.at(formatShortDate(date), dotted(time)) : formatShortDate(date), into),
+  )
+const mergedOf = (services: Service[]) =>
+  services.flatMap((item) =>
+    (item.merged ?? []).map(([date, time, into]) =>
+      t.merged.item(`${item.name} ${item.dates.some(([day]) => day === date) ? t.incomplete.at(formatShortDate(date), dotted(time)) : formatShortDate(date)}`, into),
+    ),
+  )
+/** LP-16 & LP-18: yang tidak lengkap atau digabung disebut satu per satu di keterangan halamannya. */
+const noted = (note: string, items: string[], sentence: (items: string[]) => string) => (items.length > 0 ? `${note.replace(/\.$/, '')}. ${sentence(items)}` : note)
 
 /** LP-17: ibadah yang baru dihitung sejak satu tanggal. */
 export const countedNote = ({ countedFrom }: AttendanceReport) => countedFrom.map(([name, date]) => t.counted(name, formatMediumDate(date))).join(' ')
+/** LP-18: keterangan saat filter memilih ibadah yang semuanya digabung. */
+export const mergedNote = ({ byName }: AttendanceReport) => {
+  const items = mergedOf(byName)
+  return items.length > 0 ? t.merged.known(items) : ''
+}
 
 const remarked = (note: string, remark: string) => (remark ? `${note.replace(/\.$/, '')}. ${remark}` : note)
 
@@ -161,7 +183,7 @@ function everyKid(report: AttendanceReport, kids: KidTimes[], all: KidSummary[],
   const months = report.registered.map((item) => mark(monthName(item.month, false), item.kids))
   return {
     title: t.subjects.anak,
-    note: remarked(noted(held(report), incompleteOf(report.byName), t.incomplete.known), remark),
+    note: remarked(noted(noted(held(report), incompleteOf(report.byName), t.incomplete.known), mergedOf(report.byName), t.merged.known), remark),
     remark,
     stats: [
       averageStat(t.stats.average, weeks.length > 0 ? report.average : null),
@@ -214,7 +236,7 @@ function everyKid(report: AttendanceReport, kids: KidTimes[], all: KidSummary[],
 
 /** chosen: nama kegiatannya dipilih di Filter, jadi setiap ibadah khusus ditulis sendiri. */
 function everyService(report: AttendanceReport, branch: BranchId, chosen: boolean): Part {
-  const { regular, special } = inOrder(report.byName, branch)
+  const { regular, special } = inOrder(report.byName.filter((item) => item.held > 0), branch)
   const folded = !chosen && special.length > 1
   const listed = folded ? regular : [...regular, ...special]
   const bundle = { attendance: total(special), average: averageOf(special) }
@@ -234,7 +256,7 @@ function everyService(report: AttendanceReport, branch: BranchId, chosen: boolea
   const remark = [countedNote(report), report.countedFrom.length > 0 && !chosen && t.countedRest].filter(Boolean).join(' ')
   return {
     title: t.views.semua,
-    note: remarked(noted(held(report), incompleteOf(report.byName), t.incomplete.left), remark),
+    note: remarked(noted(noted(held(report), incompleteOf(report.byName), t.incomplete.left), mergedOf(report.byName), t.merged.left), remark),
     remark,
     stats: [
       averageStat(t.stats.averageService, report.serviceAverage),
@@ -295,12 +317,14 @@ function dayLabel([date, , time]: Dates[number], hours: ReturnType<typeof hoursO
   return moved ? t.hours.other(formatShortDate(date), dotted(time)) : formatShortDate(date)
 }
 
-/** Setiap tanggal dengan jamnya. Yang kehadirannya tidak lengkap tetap ada, dengan keterangannya. */
-function dateSheet({ dates, incomplete }: Service): NonNullable<Section['sheet']> {
-  const row = (mark: string | null) => ([date, count, time]: Dates[number]): (string | number | null)[] => [date, dotted(time), count, ...(incomplete.length > 0 ? [mark] : [])]
+/** Setiap tanggal dengan jamnya. Yang kehadirannya tidak lengkap atau digabung tetap ada, dengan keterangannya. */
+function dateSheet({ dates, incomplete, merged = [] }: Service): NonNullable<Section['sheet']> {
+  const hasNotes = incomplete.length > 0 || merged.length > 0
+  const row = (mark: string | null) => ([date, count, time]: Dates[number]): (string | number | null)[] => [date, dotted(time), count, ...(hasNotes ? [mark] : [])]
+  const mergedRows = merged.map(([date, time, into]): (string | number | null)[] => [date, dotted(time), null, t.merged.to(into)])
   return {
-    columns: [t.columns.date, t.columns.hour, t.columns.present, ...(incomplete.length > 0 ? [t.columns.note] : [])],
-    rows: [...dates.map(row(null)), ...incomplete.map(row(t.incomplete.mark))].sort((a, b) => `${a[0]} ${a[1]}`.localeCompare(`${b[0]} ${b[1]}`)),
+    columns: [t.columns.date, t.columns.hour, t.columns.present, ...(hasNotes ? [t.columns.note] : [])],
+    rows: [...dates.map(row(null)), ...incomplete.map(row(t.incomplete.mark)), ...mergedRows].sort((a, b) => `${a[0]} ${a[1]}`.localeCompare(`${b[0]} ${b[1]}`)),
   }
 }
 
@@ -330,11 +354,12 @@ export function attendancePart(report: AttendanceReport, all: KidSummary[], toda
   ]
   const shared = [stat(t.stats.attendance, report.attendance), stat(t.stats.kids, report.kids), ...ageStat(present, today)]
   if (view === 'khusus') {
-    const { regular, special } = inOrder(report.byName, has.branch)
+    const heldList = report.byName.filter((item) => item.held > 0)
+    const { regular, special } = inOrder(heldList, has.branch)
     return {
       title: t.views.khusus,
-      note: noted(t.through(through), incompleteOf(report.byName), t.incomplete.left),
-      stats: [averageStat(t.stats.averageService, averageOf(report.byName)), stat(t.stats.special, report.services), ...shared],
+      note: noted(noted(t.through(through), incompleteOf(report.byName), t.incomplete.left), mergedOf(report.byName), t.merged.left),
+      stats: [averageStat(t.stats.averageService, averageOf(heldList)), stat(t.stats.special, report.services), ...shared],
       sections: [specialSection([...regular, ...special]), ...about],
     }
   }
@@ -346,7 +371,7 @@ export function attendancePart(report: AttendanceReport, all: KidSummary[], toda
   return {
     title: service!.name,
     remark: countedNote(report),
-    note: noted(t.heldOne(service!.held, through), incompleteDays(service!), t.incomplete.left),
+    note: noted(noted(t.heldOne(service!.held, through), incompleteDays(service!), t.incomplete.left), mergedDays(service!), t.merged.left),
     stats: [averageStat(t.stats.averageOne, service!.average), ...shared, stat(t.stats.averageTimes, each(report.attendance, report.kids))],
     more: [stat(t.stats.held, service!.held)],
     sections: [
@@ -374,7 +399,7 @@ export function attendancePart(report: AttendanceReport, all: KidSummary[], toda
 
 /** Untuk unduhan lengkap: ibadah khusus ditulis satu per satu. */
 export function specialPart(report: AttendanceReport, branch: BranchId): Part | null {
-  const { special } = inOrder(report.byName, branch)
+  const { special } = inOrder(report.byName.filter((item) => item.held > 0), branch)
   const held = special.reduce((sum, item) => sum + item.held, 0)
   return special.length < 2
     ? null

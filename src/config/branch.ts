@@ -21,6 +21,8 @@ export interface BranchConfig {
     shepherding: boolean
     /** KG-11 */
     incompleteAttendance: boolean
+    /** KG-13 */
+    mergedService: boolean
   }
 }
 
@@ -43,6 +45,7 @@ export const BRANCHES: Record<BranchId, BranchConfig> = {
       serviceReport: false,
       shepherding: false,
       incompleteAttendance: false,
+      mergedService: false,
     },
   },
   mdl: {
@@ -63,6 +66,7 @@ export const BRANCHES: Record<BranchId, BranchConfig> = {
       serviceReport: true,
       shepherding: true,
       incompleteAttendance: true,
+      mergedService: true,
     },
   },
 }

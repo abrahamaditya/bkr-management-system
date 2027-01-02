@@ -54,16 +54,25 @@ export interface KidDetail {
   attended: number
   days: { date: string; attended: { serviceId: string; name: string; time: string; attendedAt: string; method: Method }[] }[]
 }
+export interface MergedTarget {
+  id: string
+  name: string
+  time: string
+}
 export interface ServiceInput {
   /** KG-11: absennya tidak semua tercatat. Hanya untuk kegiatan yang sudah ditutup. */
   incomplete?: boolean
+  /** KG-13: kegiatan tujuan di tanggal yang sama, khusus Super Admin MDL. */
+  mergedIntoId?: string | null
   name: string
   date: string
   time: string
 }
-export interface Service extends ServiceInput {
+export interface Service extends Omit<ServiceInput, 'mergedIntoId'> {
   /** KG-11 */
   incomplete: boolean
+  /** KG-13 */
+  mergedInto?: MergedTarget | null
   id: string
   scope: string
   locked: boolean
@@ -135,8 +144,8 @@ export interface AttendanceReport {
   newKids: number
   /** missing: semua ibadah di minggu itu kehadirannya tidak lengkap (LP-16). */
   weeks: { first: string; last: string; kids: number; missing: boolean }[]
-  /** dates: tanggal, jumlah absennya, dan jam mulainya. incomplete: sama, untuk yang kehadirannya tidak lengkap (KG-11). Yang itu tidak ada di dates dan average. */
-  byName: { name: string; held: number; attendance: number; average: number | null; dates: [string, number, string][]; incomplete: [string, number, string][] }[]
+  /** dates: tanggal, jumlah absennya, dan jam mulainya. incomplete: sama, untuk yang kehadirannya tidak lengkap (KG-11). merged: tanggal, jam, dan kegiatan tujuannya (KG-13). */
+  byName: { name: string; held: number; attendance: number; average: number | null; dates: [string, number, string][]; incomplete: [string, number, string][]; merged?: [string, string, string][] }[]
   /** Rata-rata per ibadah dari semua kegiatan. null kalau tidak ada yang kehadirannya lengkap. */
   serviceAverage: number | null
   /** LP-17: ibadah di rentang ini yang baru dihitung sejak satu tanggal. Yang sebelum itu tidak ada di byName. */
@@ -637,7 +646,13 @@ export function toApp(value: unknown): unknown {
 const toRow = (input: object) => Object.fromEntries(Object.entries(input).map(([key, value]) => [snake(key), value as unknown]))
 const reportArgs = (scope: string, { from, to, names }: ReportFilter) => ({ p_scope: scope, p_from: from, p_to: to, p_names: names.length > 0 ? names : null })
 const HELPER_COLUMNS = 'id,name,nickname,mobile,birth_date,duties,teams,active,standing'
-const serviceRow = (input: ServiceInput) => ({ name: input.name, service_date: input.date, start_time: input.time, ...(input.incomplete !== undefined && { attendance_incomplete: input.incomplete }) })
+const serviceRow = (input: ServiceInput) => ({
+  name: input.name,
+  service_date: input.date,
+  start_time: input.time,
+  ...(input.incomplete !== undefined && { attendance_incomplete: input.incomplete }),
+  ...(input.mergedIntoId !== undefined && { merged_into: input.mergedIntoId }),
+})
 
 export function createApi(client: SupabaseClient) {
   async function send<T>(request: PromiseLike<{ data: unknown; error: PostgrestError | null; status: number }>): Promise<T> {

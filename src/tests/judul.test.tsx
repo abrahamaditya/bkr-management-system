@@ -60,7 +60,7 @@ it('nama isian di dialog dan pendaftaran', () => {
     roster.format.serviceName, roster.format.time, roster.format.team, roster.format.copyFrom, roster.format.taskName, roster.format.taskNote, roster.format.section, roster.format.duty,
     serviceReport.className, serviceReport.taskName, serviceReport.section, serviceReport.otherNames, serviceReport.adjustLabel, ...Object.values(serviceReport.posts),
     serviceReport.companions, serviceReport.hall, serviceReport.amount, serviceReport.counters, serviceReport.receiver, serviceReport.remarks, serviceReport.lesson, serviceReport.activity,
-    serviceForm.name, serviceForm.otherLabel, serviceForm.date, serviceForm.time, accounts.role, accounts.helper, accounts.helperName, text.flock.columns.helper,
+    serviceForm.name, serviceForm.otherLabel, serviceForm.date, serviceForm.time, serviceForm.merged, serviceForm.mergedTarget, accounts.role, accounts.helper, accounts.helperName, text.flock.columns.helper,
     onboarding.fullName.label, onboarding.nickname.label, onboarding.birthDate.label, onboarding.birthDate.day, onboarding.birthDate.month, onboarding.birthDate.year, onboarding.address.label,
     settings.notices.on, settings.notices.jadwal, settings.notices.besok, settings.notices.doa, settings.notices.laporan, settings.notices.quiet, settings.sound.volume, settings.sound.vibrate,
     filter.from, filter.to, filter.dates.from, filter.dates.to, filter.sort, report.timesSheet.from, report.timesSheet.to, report.month, text.scope.label('2026'), text.scope.label('2026-27'),
@@ -77,7 +77,7 @@ it('judul dialog dan halaman yang hanya muncul di keadaan tertentu', () => {
     text.roster.copyTitle('27 Des'), text.roster.addSpecialTitle, text.roster.removeSpecialTitle('Natal'), text.roster.sharing.title, text.roster.sharing.picture, text.roster.sharing.words,
     text.roster.format.addServiceTitle, text.roster.format.editServiceTitle, text.roster.format.addTaskTitle, text.roster.format.editTaskTitle, text.roster.format.titleFor('Natal'), text.roster.format.removeTitle('Doper'),
     text.merge.title, text.merge.similar, text.merge.keep, text.merge.remove, text.merge.effects,
-    text.kidForm.editTitle, text.serviceForm.editTitle, text.today.endedCount(2), ...Object.values(text.today.groups), ...Object.values(text.followUp.titles),
+    text.kidForm.editTitle, text.serviceForm.editTitle, text.serviceForm.mergeTitle('Ibadah'), text.today.endedCount(2), ...Object.values(text.today.groups), ...Object.values(text.followUp.titles),
     // Judul filter. Pilihannya bukan judul.
     ...serviceFields([]).map((field) => field.label), ...waitingFields('2026-12-27').map((field) => field.label), ...rosterFields([]).map((field) => field.label), ...ACCOUNT_FIELDS.map((field) => field.label),
     ...kidFields('2026-12-27', { groups: true, points: true, cards: true }, []).map((field) => field.label), ...absentFields('2026-12-27', true, new Map()).map((field) => field.label), ...presentFields('2026-12-27', { groups: true, scan: true, cards: true }, new Map()).map((field) => field.label),

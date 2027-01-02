@@ -228,8 +228,9 @@ const DateList = ({ title, services, status }: { title: string; services: Servic
 function Schedule({ services, unique }: { services: Service[]; unique: number }) {
   const now = useNow()
   const [endedShown, setEndedShown] = useState(false)
-  const of = (status: ServiceStatus) => services.filter((service) => serviceStatus(service, now) === status)
-  const [live, upcoming, ended] = [of('live'), of('upcoming'), of('ended')]
+  const live = services.filter((service) => !service.mergedInto && serviceStatus(service, now) === 'live')
+  const upcoming = services.filter((service) => !service.mergedInto && serviceStatus(service, now) === 'upcoming')
+  const ended = services.filter((service) => Boolean(service.mergedInto) || serviceStatus(service, now) === 'ended')
   // Minggu sore ada banyak yang sudah selesai, jadi dilipat selama masih ada yang lain.
   const folded = ended.length > 1 && ended.length < services.length
   // Dua kartu besar berdampingan di laptop kalau dua ibadah dibuka bersamaan.
@@ -301,7 +302,7 @@ const ROW = 'flex min-h-18 w-full items-center gap-3 overflow-hidden rounded-[1.
 type QuietStatus = Exclude<ServiceStatus, 'live'>
 /** Tanpa warna. Yang belum mulai bergaris putus-putus dan tidak bisa ditekan, yang selesai membuka daftar hadirnya. */
 function Quiet({ service, status, heading: Heading = 'h4' }: { service: Service; status: QuietStatus; heading?: 'h3' | 'h4' }) {
-  const ended = status === 'ended'
+  const ended = status === 'ended' || Boolean(service.mergedInto)
   const Mark = ended ? Check : Clock
   const about = (
     <>

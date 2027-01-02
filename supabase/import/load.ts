@@ -42,6 +42,16 @@ export async function load(db: Database, old: OldData, data: NewData) {
      join public.services s on s.legacy_id = r.legacy_id`,
     [JSON.stringify(data.attendance)],
   )
+  const mergedServices = data.services.filter((service) => service.merged_into_legacy)
+  if (mergedServices.length > 0) {
+    await db.query(
+      `update public.services s set merged_into = t.id
+       from jsonb_to_recordset($1::jsonb) as r(legacy_id text, into_legacy_id text)
+       join public.services t on t.legacy_id = r.into_legacy_id
+       where s.legacy_id = r.legacy_id`,
+      [JSON.stringify(mergedServices.map((service) => ({ legacy_id: service.legacy_id, into_legacy_id: service.merged_into_legacy })))],
+    )
+  }
   await insert('kid_points', {
     kid_id: 'text', period: 'text', kehadiran: 'int', menara_doa: 'int', hafalan: 'int', jiwa_baru: 'int', aktivitas: 'int', gemar: 'text',
   }, data.points)

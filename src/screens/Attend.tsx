@@ -56,11 +56,12 @@ export function Attend() {
 
 function Attending({ service, present }: { service: Service; present: ListedKid[] }) {
   const status = serviceStatus(service, useNow())
-  // AB-15: setelah ditutup, absennya bisa dibuka lagi untuk yang terlewat.
+  const merged = service.mergedInto ?? null
+  // AB-15: setelah ditutup, absennya bisa dibuka lagi untuk yang terlewat. KG-13: yang digabung tidak menerima absen.
   const [adding, setAdding] = useState(false)
-  const canAdd = status === 'ended' && !service.locked
+  const canAdd = status === 'ended' && !service.locked && !merged
   const late = adding && canAdd
-  const open = (status === 'live' && !service.locked) || late
+  const open = !merged && ((status === 'live' && !service.locked) || late)
   const recorder = useRecorder(service.id, (kidId, answer) => {
     const shown = result?.value
     const changed = shown && 'kidId' in shown && shown.kidId === kidId && shown.kind !== answer.kind
@@ -146,7 +147,7 @@ function Attending({ service, present }: { service: Service; present: ListedKid[
           <div className="min-w-0 flex-1">
             <h1 className="line-clamp-2 text-2xl leading-tight font-extrabold lg:text-[2rem]">{service.name}</h1>
             <p className="font-bold text-muted">
-              {formatClock(toInstant(service.date, service.time))}, {lowerFirst(text.today.attended({ present: present.length, incomplete: service.incomplete }))}
+              {formatClock(toInstant(service.date, service.time))}, {lowerFirst(text.today.attended({ present: present.length, incomplete: service.incomplete, mergedInto: merged }))}
             </p>
           </div>
           {branch.features.serviceReport && hasReport(service.name) && (
@@ -161,14 +162,21 @@ function Attending({ service, present }: { service: Service; present: ListedKid[
       {(!open || late) && (
         <div className="mb-3 flex items-center gap-3 rounded-3xl bg-warn-soft px-4 py-3 text-ink">
           <p className="min-w-0 flex-1 leading-snug font-bold">
-            {late
-              ? text.attend.late.about(formatLongDate(service.date))
-              : service.locked
-                ? text.attend.locked(service.scope)
-                : status === 'ended'
-                  ? text.attend.closed(formatClock(closesAt))
-                  : text.attend.upcoming(formatClock(opensAt))}
+            {merged
+              ? text.attend.merged(merged.name)
+              : late
+                ? text.attend.late.about(formatLongDate(service.date))
+                : service.locked
+                  ? text.attend.locked(service.scope)
+                  : status === 'ended'
+                    ? text.attend.closed(formatClock(closesAt))
+                    : text.attend.upcoming(formatClock(opensAt))}
           </p>
+          {merged && (
+            <Link to={`/absen/${merged.id}`} className={`${QUIET} shrink-0`}>
+              {text.attend.openMerged}
+            </Link>
+          )}
           {canAdd && (
             <button
               type="button"

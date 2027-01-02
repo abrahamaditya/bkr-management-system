@@ -3,8 +3,8 @@ import { useId, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useSession } from '../auth/session'
 import { Loaded, useToast } from '../components/data'
-import { changedFrom, EntryForm, ErrorNote, FormPage, NameField, Section, Toggle, useLeave } from '../components/form'
-import { DateField, TimeField } from '../components/picker'
+import { changedFrom, EntryForm, ErrorNote, Field, FormPage, NameField, Section, Toggle, useLeave } from '../components/form'
+import { DateField, Select, TimeField } from '../components/picker'
 import { ServiceTile } from '../components/ServiceTile'
 import { Button, Dismiss, Sheet } from '../components/ui'
 import { branch } from '../config/current'
@@ -44,7 +44,10 @@ export function EditService() {
           return service.locked ? (
             <p className="rounded-3xl bg-warn-soft px-4 py-3 text-lg font-bold text-warn">{text.serviceForm.lockedBody(service.scope)}</p>
           ) : (
-            <ServiceFields initial={{ name: service.name, date: service.date, time: service.time, incomplete: service.incomplete }} service={service} />
+            <ServiceFields
+              initial={{ name: service.name, date: service.date, time: service.time, incomplete: service.incomplete, mergedIntoId: service.mergedInto?.id ?? null }}
+              service={service}
+            />
           )
         }}
       </Loaded>
@@ -58,31 +61,54 @@ function ServiceFields({ initial, service }: { initial: ServiceInput; service?: 
   const navigate = useNavigate()
   const toast = useToast()
   const [value, setValue] = useState(initial)
+  const [merging, setMerging] = useState(Boolean(initial.mergedIntoId))
+  const [confirmMerge, setConfirmMerge] = useState<{ leave: (go: () => void) => void } | null>(null)
   const [other, setOther] = useState(initial.name !== '' && !PRESETS.some((preset) => preset.name === initial.name))
   const [checked, setChecked] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const problem = useId()
   const set = (change: Partial<ServiceInput>) => setValue((current) => ({ ...current, ...change }))
 
+  // KG-5: di MDL tahunnya mengikuti tanggal. KG-4: di Arcadia mengikuti periodenya.
+  const scope = hasPoints ? (service?.scope ?? currentScope) : value.date.slice(0, 4)
+  const sameDay = (useServices(scope).data ?? []).filter((item) => item.date === value.date && item.id !== service?.id)
+  const twins = sameDay.filter((item) => sameName(item.name, value.name))
+  // KG-13: hanya kegiatan di tanggal yang sama yang tidak sedang digabung, dan kegiatan ini sendiri tidak menjadi tujuan gabung kegiatan lain.
+  const hasMergedChildren = Boolean(service && sameDay.some((item) => item.mergedInto?.id === service.id))
+  const mergeTargets = sameDay
+    .filter((item) => !item.mergedInto)
+    .sort((a, b) => a.time.localeCompare(b.time) || a.name.localeCompare(b.name, 'id'))
+  const canMerge = Boolean(branch.features.mergedService && service && role === 'superadmin' && !hasMergedChildren && (mergeTargets.length > 0 || merging))
+  const chosenTarget = mergeTargets.find((item) => item.id === value.mergedIntoId) ?? (service?.mergedInto?.id === value.mergedIntoId ? service?.mergedInto : undefined)
+
   const save = useAction((api, input: ServiceInput) => (service ? api.changeService(service.id, input) : api.addService(input)))
   const errors = {
     name: value.name.trim() === '' ? (other ? text.serviceForm.otherMissing : text.serviceForm.nameMissing) : null,
     date: value.date === '' ? text.serviceForm.dateMissing : null,
     time: value.time === '' ? text.serviceForm.timeMissing : null,
+    merged: canMerge && merging && !value.mergedIntoId ? text.serviceForm.mergedMissing : null,
   }
   const window = value.date && value.time ? attendanceWindow(value) : null
   // KG-11
   const now = useNow()
-  const ended = branch.features.incompleteAttendance && service && window && serviceStatus(value, now) === 'ended'
+  const ended = branch.features.incompleteAttendance && service && !merging && !service.mergedInto && window && serviceStatus(value, now) === 'ended'
   // PO-4
   const from = attendanceCategory(initial.name)
   const to = attendanceCategory(value.name)
   const moves = hasPoints && service && service.present > 0 && from !== to && value.name.trim() !== ''
 
-  // KG-5: di MDL tahunnya mengikuti tanggal. KG-4: di Arcadia mengikuti periodenya.
-  const scope = hasPoints ? (service?.scope ?? currentScope) : value.date.slice(0, 4)
-  const sameDay = (useServices(scope).data ?? []).filter((item) => item.date === value.date && item.id !== service?.id)
-  const twins = sameDay.filter((item) => sameName(item.name, value.name))
+  const submitSave = (leave: (go: () => void) => void) =>
+    save.mutate(
+      { ...value, name: value.name.trim(), ...(branch.features.mergedService && service && role === 'superadmin' && { mergedIntoId: merging ? (value.mergedIntoId ?? null) : null }) },
+      {
+        onSuccess: ({ scope: nextScope }) => {
+          setConfirmMerge(null)
+          toast(text.saved)
+          setScope(nextScope)
+          leave(() => navigate('/kegiatan', { replace: true }))
+        },
+      },
+    )
 
   function pick(name: string, time: string | null) {
     setOther(false)
@@ -94,24 +120,19 @@ function ServiceFields({ initial, service }: { initial: ServiceInput; service?: 
   return (
     <EntryForm
       // Untuk kegiatan baru, yang perlu dijaga hanya nama yang diketik sendiri.
-      unsaved={service ? changedFrom(initial, value) : other && value.name.trim() !== ''}
-      invalid={Boolean(errors.name || errors.date || errors.time)}
+      unsaved={service ? changedFrom(initial, { ...value, mergedIntoId: merging ? (value.mergedIntoId ?? null) : null }) : other && value.name.trim() !== ''}
+      invalid={Boolean(errors.name || errors.date || errors.time || errors.merged)}
       saving={save.isPending}
       error={save.error}
       note={!save.error && twins.length > 0 && text.serviceForm.existsAt(twins[0]!.name, twins.map((item) => dotted(item.time)).sort())}
       onCheck={() => setChecked(true)}
-      onSave={(leave) =>
-        save.mutate(
-          { ...value, name: value.name.trim() },
-          {
-            onSuccess: ({ scope }) => {
-              toast(text.saved)
-              setScope(scope)
-              leave(() => navigate('/kegiatan', { replace: true }))
-            },
-          },
-        )
-      }
+      onSave={(leave) => {
+        if (canMerge && merging && value.mergedIntoId && value.mergedIntoId !== initial.mergedIntoId) {
+          setConfirmMerge({ leave })
+          return
+        }
+        submitSave(leave)
+      }}
     >
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Section title={text.serviceForm.name} icon="calendar" tint="purple" done={!errors.name}>
@@ -155,11 +176,14 @@ function ServiceFields({ initial, service }: { initial: ServiceInput; service?: 
             <p className="rounded-3xl bg-warn-soft px-4 py-3 font-bold text-warn">{text.serviceForm.moves(service.present, categoryText[to])}</p>
           )}
         </Section>
-        <Section title={text.serviceForm.when} icon="clock" tint="cyan" done={!errors.date && !errors.time}>
+        <Section title={text.serviceForm.when} icon="clock" tint="cyan" done={!errors.date && !errors.time && !errors.merged}>
           <DateField
             label={text.serviceForm.date}
             value={value.date}
-            onChange={(date) => set({ date })}
+            onChange={(date) => {
+              setMerging(false)
+              set({ date, mergedIntoId: null })
+            }}
             error={checked ? errors.date : null}
             hint={hasPoints && !service && <p className="text-muted">{text.serviceForm.period(currentScope)}</p>}
           />
@@ -170,6 +194,39 @@ function ServiceFields({ initial, service }: { initial: ServiceInput; service?: 
             error={checked ? errors.time : null}
             hint={window && <p className="text-muted">{text.serviceForm.window(formatClock(window.opensAt), formatClock(window.closesAt))}{service?.scheduled && value.time !== initial.time && ` ${text.serviceForm.rosterFollows}`}</p>}
           />
+          {canMerge && (
+            <>
+              <Toggle
+                label={text.serviceForm.merged}
+                body={text.serviceForm.mergedBody}
+                checked={merging}
+                onChange={(on) => {
+                  setMerging(on)
+                  set({
+                    mergedIntoId: on ? (value.mergedIntoId ?? (mergeTargets.length === 1 ? mergeTargets[0]!.id : null)) : null,
+                    ...(on && { incomplete: false }),
+                  })
+                }}
+              />
+              {merging && (
+                <Field label={text.serviceForm.mergedTarget} error={checked ? errors.merged : null}>
+                  {(field) => (
+                    <Select
+                      {...field}
+                      label={text.serviceForm.mergedTarget}
+                      placeholder={text.serviceForm.mergedPick}
+                      options={mergeTargets.map((item) => ({ value: item.id, label: item.name, hint: dotted(item.time) }))}
+                      value={value.mergedIntoId ?? ''}
+                      onChange={(mergedIntoId) => set({ mergedIntoId })}
+                    />
+                  )}
+                </Field>
+              )}
+            </>
+          )}
+          {branch.features.mergedService && service?.mergedInto && role !== 'superadmin' && (
+            <p className="rounded-2xl bg-field px-4 py-3 text-[0.95rem] leading-snug font-semibold text-muted">{text.serviceForm.mergedReadOnly(service.mergedInto.name)}</p>
+          )}
           {ended && <Toggle label={text.serviceForm.incomplete} body={text.serviceForm.incompleteBody} checked={value.incomplete === true} onChange={(incomplete) => set({ incomplete })} />}
         </Section>
       </div>
@@ -184,6 +241,18 @@ function ServiceFields({ initial, service }: { initial: ServiceInput; service?: 
         </button>
       )}
       {service && deleting && <DeleteService service={service} onClose={() => setDeleting(false)} />}
+      {service && confirmMerge && chosenTarget && (
+        <Sheet title={text.serviceForm.mergeTitle(value.name.trim() || service.name)} onClose={() => setConfirmMerge(null)}>
+          <p className="mt-2 text-lg text-muted">{text.serviceForm.mergeBody(chosenTarget.name, service.present)}</p>
+          <ErrorNote error={save.error} className="mt-4" />
+          <div className="mt-6 grid gap-3">
+            <Button disabled={save.isPending} onClick={() => submitSave(confirmMerge.leave)}>
+              {save.isPending ? text.saving : text.serviceForm.mergeYes}
+            </Button>
+            <Dismiss onClick={() => setConfirmMerge(null)}>{text.cancel}</Dismiss>
+          </div>
+        </Sheet>
+      )}
     </EntryForm>
   )
 }

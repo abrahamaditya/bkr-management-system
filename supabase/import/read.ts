@@ -68,6 +68,11 @@ export interface OldHelper {
   baptized?: boolean
   cool?: string
 }
+export interface OldServiceMerge {
+  service: string
+  into: string
+  intoService: string
+}
 export interface OldData {
   branch: BranchId
   /** Tanggal ekspor, YYYY-MM-DD. */
@@ -88,6 +93,8 @@ export interface OldData {
   dropped?: Dropped[]
   /** Isi kehadiran-tidak-lengkap.json: ID kegiatan lama dan "tanggal jam nama"-nya. */
   incomplete?: Record<string, string>
+  /** Isi kegiatan-digabung.json (PD-15). */
+  mergedServices?: Record<string, OldServiceMerge>
   helpers?: OldHelper[]
   /** Hanya untuk server dev: nama pembina yang dipakai akun contohnya. Tidak ikut dipindahkan. */
   localAccounts?: LocalAccounts
@@ -135,6 +142,8 @@ export async function readExport(root: string, branch: BranchId): Promise<OldDat
   if (parents) old = splitParents(old, parents.kids)
   const incomplete = await decided<{ services: Record<string, string> }>('kehadiran-tidak-lengkap.json')
   if (incomplete) old = { ...old, incomplete: incomplete.services }
+  const mergedServices = await decided<{ services: Record<string, OldServiceMerge> }>('kegiatan-digabung.json')
+  if (mergedServices) old = { ...old, mergedServices: mergedServices.services }
   const helpers = await decided<{ helpers: OldHelper[]; localAccounts?: LocalAccounts }>('pembina.json')
   if (helpers) old = { ...old, helpers: helpers.helpers, localAccounts: helpers.localAccounts }
   const drop = await decided<{ kids: OldDrop }>('hapus-anak.json')

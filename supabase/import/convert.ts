@@ -35,6 +35,7 @@ export interface NewService {
   start_time: string
   period: string | null
   attendance_incomplete: boolean
+  merged_into_legacy: string | null
 }
 export interface NewAttendance {
   legacy_id: string
@@ -138,6 +139,7 @@ export function convert(old: OldData): NewData {
       start_time: service.time.slice(0, 5),
       period: arcadia ? (service.period ?? null) : null,
       attendance_incomplete: false,
+      merged_into_legacy: null,
     }))
     .sort((a, b) => a.service_date.localeCompare(b.service_date) || a.start_time.localeCompare(b.start_time) || a.legacy_id.localeCompare(b.legacy_id))
   const corrected = branch === 'mdl' ? services.filter((service) => service.start_time === '17:00' && WRONG_TIMES.has(`${service.service_date} ${service.name}`)) : []
@@ -159,6 +161,36 @@ export function convert(old: OldData): NewData {
     else unmarked.push([legacy_id, known])
   }
   report('Tanda kehadiran dilewati', 'Ada di kehadiran-tidak-lengkap.json, tetapi kegiatannya sudah berbeda. Tidak ditandai (PD-13).', ['ID kegiatan', 'Yang diperiksa'], unmarked)
+
+  // PD-15: kegiatan yang digabung ke kegiatan lain di tanggal yang sama.
+  const skippedMerges: Value[][] = []
+  const appliedMerges: Value[][] = []
+  if (old.mergedServices && arcadia) throw new Error('Penggabungan kegiatan hanya ada di MDL')
+  for (const [legacy_id, item] of Object.entries(old.mergedServices ?? {})) {
+    const source = serviceOf.get(legacy_id)
+    const target = serviceOf.get(item.into)
+    if (
+      source &&
+      target &&
+      source.legacy_id !== target.legacy_id &&
+      source.service_date === target.service_date &&
+      `${source.service_date} ${source.start_time} ${source.name}` === item.service &&
+      `${target.service_date} ${target.start_time} ${target.name}` === item.intoService
+    ) {
+      source.merged_into_legacy = target.legacy_id
+      source.attendance_incomplete = false
+      appliedMerges.push([source.service_date, source.name, source.start_time, target.name, target.start_time])
+    } else {
+      skippedMerges.push([legacy_id, item.service, item.into, item.intoService])
+    }
+  }
+  for (const service of services) {
+    if (service.merged_into_legacy && serviceOf.get(service.merged_into_legacy)?.merged_into_legacy) {
+      throw new Error(`Kegiatan ${service.legacy_id} digabung berantai ke ${service.merged_into_legacy}`)
+    }
+  }
+  report('Kegiatan digabung', 'Sudah diputuskan di kegiatan-digabung.json (PD-15).', ['Tanggal', 'Kegiatan', 'Jam', 'Digabung ke', 'Jam tujuan'], appliedMerges)
+  report('Gabung kegiatan dilewati', 'Ada di kegiatan-digabung.json, tetapi kegiatannya sudah berbeda (PD-15).', ['ID kegiatan', 'Yang diperiksa', 'ID tujuan', 'Tujuan diperiksa'], skippedMerges)
 
   // ---------- Absen ----------
   // PD-1 dan PD-2: gabungan catatan di data anak dan di kegiatan. Kalau dobel, yang paling awal dipakai.
@@ -289,6 +321,7 @@ export function convert(old: OldData): NewData {
     corrected.map((service) => [service.service_date, service.name, '17:00', service.start_time, counts.get(service.legacy_id) ?? 0]))
   report('Kegiatan perlu dicek', 'Tidak ada yang hadir, atau jamnya berbeda dari jam biasanya (KG-3). Dipindahkan apa adanya (PD-7).', ['Tanggal', 'Kegiatan', 'Jam', 'Jumlah hadir', 'Yang perlu dicek'],
     services.flatMap((service) => {
+      if (service.merged_into_legacy) return []
       const count = counts.get(service.legacy_id) ?? 0
       const usual = service.name === 'Ibadah Reguler V' && service.service_date < REGULER_V_MOVED ? '17:00' : presetTimes.get(service.name)
       const doubts = [count === 0 && 'Tidak ada yang hadir', usual && usual !== service.start_time && `Biasanya jam ${usual.replace(':', '.')}`].filter(Boolean).join('. ')

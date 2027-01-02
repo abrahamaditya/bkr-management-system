@@ -155,6 +155,7 @@ export const text = {
       attendance: 'Kehadiran',
       complete: 'Lengkap',
       incomplete: 'Tidak lengkap',
+      mergedService: 'Digabung',
       usual: 'Ibadah yang Paling Sering',
       noUsual: 'Belum pernah hadir',
       kids: 'Jumlah Anak',
@@ -519,9 +520,10 @@ export const text = {
     greeting: (name: string) => `Shalom, Kak ${name}!`,
     count: (n: number) => `${n} Kegiatan Hari Ini`,
     present: (n: number) => `${n} anak hadir`,
-    /** KG-11 */
-    attended: ({ present, incomplete }: { present: number; incomplete: boolean }) =>
-      incomplete && present === 0 ? 'Kehadiran tidak lengkap' : `${present} ${attendedUnit(incomplete)}`,
+    /** KG-11 dan KG-13 */
+    attended: ({ present, incomplete, mergedInto }: { present: number; incomplete: boolean; mergedInto?: { name: string } | null }) =>
+      mergedInto ? `Digabung ke ${mergedInto.name}` : incomplete && present === 0 ? 'Kehadiran tidak lengkap' : `${present} ${attendedUnit(incomplete)}`,
+    mergedTo: (name: string) => `Digabung ke ${name}`,
     /** Di Kegiatan, di bawah angkanya. */
     attendedUnit,
     opensAt: (time: string) => `Absen dibuka ${time}`,
@@ -609,6 +611,8 @@ export const text = {
       already: 'Sudah tercatat hadir',
     },
     locked: (scope: string) => `Periode ${scope} sudah ditutup. Absennya hanya bisa dilihat.`,
+    merged: (name: string) => `Digabung ke ${name}. Kehadiran dicatat di sana.`,
+    openMerged: 'Buka Kegiatan Tujuan',
     upcoming: (time: string) => `Absen dibuka pukul ${time}.`,
     gone: 'Kegiatan ini sudah tidak ada',
     demoTitle: 'Coba tanpa Kamera',
@@ -875,6 +879,14 @@ export const text = {
       at: (date: string, time: string) => `${date} pukul ${time}`,
       left: (items: string[]) => `Kehadiran ${new Intl.ListFormat('id').format(items)} tidak lengkap, jadi tidak dihitung di rata-rata dan grafik.`,
       known: (items: string[]) => `Kehadiran ${new Intl.ListFormat('id').format(items)} tidak lengkap.`,
+    },
+    /** LP-18 */
+    merged: {
+      mark: 'Digabung',
+      to: (into: string) => `Digabung ke ${into}`,
+      item: (when: string, into: string) => `${when} digabung ke ${into}`,
+      left: (items: string[]) => `${new Intl.ListFormat('id').format(items)}, jadi tidak dihitung di rata-rata dan grafik.`,
+      known: (items: string[]) => `${new Intl.ListFormat('id').format(items)}.`,
     },
     /** LP-15 */
     hours: {
@@ -1655,6 +1667,19 @@ export const text = {
     moves: (n: number, category: string) => `10 poin dari ${n} anak yang hadir akan pindah ke ${category}.`,
     incomplete: 'Kehadiran Tidak Lengkap',
     incompleteBody: 'Tidak dihitung di rata-rata dan grafik Rekap.',
+    /** KG-13 */
+    merged: 'Digabung ke Kegiatan Lain',
+    mergedBody: 'Absen ditutup. Laporan ibadah tetap terpisah.',
+    mergedTarget: 'Kegiatan Tujuan',
+    mergedPick: 'Pilih kegiatan tujuan',
+    mergedMissing: 'Pilih kegiatan tujuannya dulu.',
+    mergedReadOnly: (name: string) => `Digabung ke ${name}. Hanya Super Admin yang bisa mengubahnya.`,
+    mergeTitle: (name: string) => `Gabungkan ${name}?`,
+    mergeBody: (target: string, present: number) =>
+      present > 0
+        ? `${present} kehadiran yang sudah tercatat dipindahkan ke ${target}, lalu absen kegiatan ini ditutup. Kegiatan ini tidak dihitung di rata-rata Rekap, sedangkan laporan ibadahnya tetap terpisah.`
+        : `Absen kegiatan ini ditutup dan digabung ke ${target}. Kegiatan ini tidak dihitung di rata-rata Rekap, sedangkan laporan ibadahnya tetap terpisah.`,
+    mergeYes: 'Gabungkan Kegiatan',
     lockedBody: (period: string) => `Kegiatan ini milik periode ${period} yang sudah ditutup, jadi tidak bisa diubah.`,
     delete: 'Hapus Kegiatan',
     deleteTitle: (name: string) => `Hapus ${name}?`,
@@ -1724,6 +1749,9 @@ export const text = {
     alasan_belum_diisi: 'Tulis dulu apa yang perlu disesuaikan.',
     laporan_sudah_ditandatangani: 'Laporan ibadahnya sudah ditandatangani, jadi kegiatannya tidak bisa diubah atau dihapus. Buka lagi laporannya dulu.',
     jabatan_dobel: 'Satu kakak hanya bisa memegang satu jabatan di ibadah yang sama.',
+    gabung_kegiatan_tidak_tersedia: 'Cabang ini tidak memakai penggabungan kegiatan.',
+    gabung_beda_tanggal: 'Kegiatan hanya bisa digabung ke kegiatan lain di tanggal yang sama.',
+    tujuan_juga_digabung: 'Kegiatan tujuan tidak boleh sedang digabung dengan kegiatan lain.',
   },
 } as const
 

@@ -134,6 +134,41 @@ describe('Kegiatan', () => {
     await user.click(screen.getByRole('button', { name: 'Lihat 1 Kegiatan' }))
     expect(screen.getByRole('link', { name: new RegExp(`^(\\d\\d\\.\\d\\d ?)?${MAIN}`) })).toHaveTextContent(/anak hadir, tidak lengkap$/)
   })
+  it.skipIf(isArcadia)('KG-13 hanya Super Admin yang bisa menggabungkan kegiatan, dengan konfirmasi, memindahkan absen, dan menutup absen asal', async () => {
+    const source = await server.serviceId('English Service II', '2026-12-27')
+    const target = await server.serviceId('Ibadah Reguler II', '2026-12-27')
+    const beforeTarget = (await server.query<{ n: number }>('select count(*)::int n from public.attendance where service_id = $1', [target]))[0]!.n
+    await server.query("insert into public.attendance (service_id, kid_id, method, attended_at) values ($1, 'KZTR-4821', 'Manual', '2026-12-27 09:10+07') on conflict do nothing", [source])
+    const beforeSource = (await server.query<{ n: number }>('select count(*)::int n from public.attendance where service_id = $1', [source]))[0]!.n
+
+    // Pembina biasa tidak melihat saklar penggabungan.
+    await server.openAs('pembina', `/kegiatan/${source}/ubah`)
+    await button('Simpan')
+    expect(screen.queryByRole('switch', { name: /^Digabung ke Kegiatan Lain/ })).toBeNull()
+
+    // Super Admin bisa menggabungkan lewat dialog konfirmasi.
+    const user = await server.openAs('superadmin', `/kegiatan/${source}/ubah`)
+    await user.click(await screen.findByRole('switch', { name: /^Digabung ke Kegiatan Lain/ }))
+    await user.click(screen.getByRole('combobox', { name: 'Kegiatan Tujuan' }))
+    await user.click(screen.getByRole('option', { name: /^Ibadah Reguler II(?!I)/ }))
+    await user.click(screen.getByRole('button', { name: 'Simpan' }))
+
+    const dialog = within(screen.getByRole('dialog', { name: 'Gabungkan English Service II?' }))
+    expect(dialog.getByText(/dipindahkan ke Ibadah Reguler II/)).toBeInTheDocument()
+    await user.click(dialog.getByRole('button', { name: 'Gabungkan Kegiatan' }))
+    await heading('Kegiatan')
+
+    // Kehadiran asal pindah ke tujuan, dan absen asal ditutup.
+    const afterSource = (await server.query<{ n: number }>('select count(*)::int n from public.attendance where service_id = $1', [source]))[0]!.n
+    const afterTarget = (await server.query<{ n: number }>('select count(*)::int n from public.attendance where service_id = $1', [target]))[0]!.n
+    expect(afterSource).toBe(0)
+    expect(afterTarget).toBeGreaterThanOrEqual(beforeTarget)
+    expect(beforeSource).toBeGreaterThan(0)
+
+    await server.openAs('pembina', `/absen/${source}`)
+    expect(await screen.findByText('Digabung ke Ibadah Reguler II. Kehadiran dicatat di sana.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Buka Kegiatan Tujuan' })).toHaveAttribute('href', `/absen/${target}`)
+  })
   it.runIf(isArcadia)('KG-11 tidak ada di Arcadia', async () => {
     const id = await server.serviceId(MAIN, '2026-12-13')
     await server.openAs('superadmin', `/kegiatan/${id}/ubah`)
