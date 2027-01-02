@@ -156,7 +156,7 @@ describe('Menunggu disetujui', () => {
     server.openSignedIn('menunggu', '/anak')
     await heading('Terima Kasih, Kak Jess!')
     expect(within(screen.getByRole('list', { name: 'Tahap pendaftaran' })).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-      'Data diri terkirim', 'Menunggu disetujui Super Admin', 'Masuk ke aplikasi',
+      'Data diri terkirim', 'Menunggu disetujui Admin', 'Masuk ke aplikasi',
     ])
     expect(server.calls.some((call) => /changed_list|today_overview|app_context/.test(call))).toBe(false)
   })

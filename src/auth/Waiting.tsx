@@ -13,6 +13,7 @@ import { useSession } from './session'
 
 const copy = text.waiting
 const CHECK_EVERY = 15_000
+const ADMIN_WA = ((import.meta.env.VITE_ADMIN_WHATSAPP as string | undefined) ?? '').replace(/\D/g, '')
 
 export function Waiting({ profile }: { profile: Profile }) {
   const { refresh, signOut } = useSession()
@@ -68,7 +69,7 @@ export function Waiting({ profile }: { profile: Profile }) {
             ))}
           </ol>
           <p className="mt-4 border-t border-line pt-4">{copy.body}</p>
-          <a href={`https://wa.me/?text=${message}`} target="_blank" rel="noopener noreferrer" className="key mt-4 w-full px-3 leading-tight" style={keyStyle('success')}>
+          <a href={`https://wa.me/${ADMIN_WA}?text=${message}`} target="_blank" rel="noopener noreferrer" className="key mt-4 w-full px-3 leading-tight" style={keyStyle('success')}>
             <WhatsAppIcon size={24} plain />
             {copy.tell}
           </a>

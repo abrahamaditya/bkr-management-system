@@ -1,6 +1,7 @@
 import { ChevronRight, Lock, Pencil } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
+import { useSession } from '../auth/session'
 import { KidTrio } from '../components/Art'
 import { Loaded, ScopePicker } from '../components/data'
 import { ListBar, ListCount, NoMatch, useList } from '../components/filter'
@@ -55,11 +56,12 @@ const groupBy = (services: TimedService[], of: (service: TimedService) => string
 function List({ services: inScope, nextYear }: { services: Service[]; nextYear: Service[] }) {
   const now = useNow()
   const { scope, today } = useData()
+  const isAdmin = useSession().role === 'superadmin'
   const services = useMemo(() => (nextYear.length > 0 ? [...inScope, ...nextYear] : inScope), [inScope, nextYear])
-  const reports = useReportRows(scope).data
+  const reports = useReportRows(scope, isAdmin).data
   // Jam bergerak setiap 10 detik, sedangkan statusnya jarang berubah. Daftarnya hanya dihitung ulang kalau ada yang berubah.
   const statuses = services.map((service) => serviceStatus(service, now)).join()
-  const items = useMemo(() => withStatus(services, now, reports), [services, statuses, reports])
+  const items = useMemo(() => withStatus(services, now, isAdmin ? reports : undefined), [services, statuses, reports, isAdmin])
   const fields = useMemo(() => serviceFields(items), [items])
   const tools = useList(items, { fields, sorts: SERVICE_SORTS, match: matchesName })
   const { shown, sort } = tools

@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
  * tall: lembarnya mengisi sisa layar, untuk halaman yang isinya kolom isian.
  */
 export const Backdrop = ({ top, bg, tall = false, children }: { top: ReactNode; bg?: ReactNode; tall?: boolean; children: ReactNode }) => (
-  <main className="relative flex min-h-dvh flex-col overflow-hidden sm:justify-center sm:py-8">
+  <main data-backdrop="" className="relative flex min-h-dvh flex-col overflow-hidden sm:justify-center sm:py-8">
     {bg}
     <div className={`relative z-1 mx-auto flex w-full max-w-lg flex-col ${tall ? '' : 'flex-1 justify-end sm:flex-none'} pt-[calc(1rem+env(safe-area-inset-top))]`}>
       <div className="px-5">{top}</div>

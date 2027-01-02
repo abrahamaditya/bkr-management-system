@@ -27,7 +27,7 @@ it('pilihan, filter, dan pintasan selalu putih, warna pastel hanya untuk isi', (
   expect(count).toBeGreaterThan(15)
   expect(colored).toEqual([])
   expect(Object.keys(files).filter((path) => /<ServiceTile[^\n]* colored\b/.test(files[path]!))).toEqual(['../screens/Roster.tsx'])
-  expect(files['../screens/Today.tsx']!.match(/SHORTCUTS\.map[\s\S]*?<\/ul>/)![0]).not.toMatch(/POPS|TINTS/)
+  expect(files['../screens/Today.tsx']!.match(/shortcuts\.map[\s\S]*?<\/ul>/)![0]).not.toMatch(/POPS|TINTS/)
 })
 
 // Batal yang berkotak terbaca sebagai pilihan.

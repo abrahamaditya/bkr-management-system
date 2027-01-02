@@ -488,7 +488,7 @@ export function PartsInput({ value, onChange, wrong = [], className = FIELD }: {
   const copy = text.onboarding.birthDate
   const enterKeyHint = useEnterHint()
   const number = (key: 'day' | 'year', length: number, autoComplete: string) => (
-    <input aria-label={copy[key]} aria-invalid={wrong.includes(key)} inputMode="numeric" enterKeyHint={enterKeyHint} autoComplete={autoComplete} maxLength={length} placeholder={copy[key]} className={`${className} px-0.5! text-center placeholder:text-[0.95rem]`} value={value[key]} onChange={(event) => onChange({ [key]: event.target.value.replace(/\D/g, '') })} />
+    <input aria-label={copy[key]} aria-invalid={wrong.includes(key)} inputMode="numeric" enterKeyHint={enterKeyHint} autoComplete={autoComplete} maxLength={length} placeholder={copy[key]} className={`${className} px-0.5! text-center placeholder:text-[0.95rem] focus:placeholder:text-transparent`} value={value[key]} onChange={(event) => onChange({ [key]: event.target.value.replace(/\D/g, '') })} />
   )
   return (
     <div className="grid grid-cols-[4.75rem_minmax(0,1fr)_5rem] gap-2 max-[379px]:grid-cols-[4.5rem_minmax(0,1fr)_4.5rem] max-[379px]:gap-1.5">
@@ -500,7 +500,7 @@ export function PartsInput({ value, onChange, wrong = [], className = FIELD }: {
         options={text.months.map((name, i) => ({ value: String(i + 1), label: name }))}
         value={value.month}
         onChange={(month) => onChange({ month })}
-        className={`${className} px-3!`}
+        className={`${className} px-3! ${value.month ? '' : 'text-[0.95rem]!'}`}
       />
       {number('year', 4, 'bday-year')}
     </div>

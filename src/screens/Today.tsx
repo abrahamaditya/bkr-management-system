@@ -34,7 +34,7 @@ const ADD_KID: Shortcut = { to: '/anak/baru', label: text.kidForm.addTitle, felt
 const ADD_SERVICE: Shortcut = { to: '/kegiatan/baru', label: text.serviceForm.addTitle, felt: 'calendar-plus' }
 /** Yang paling sering dicari di hari Minggu dan tidak ada di bawah layar HP. */
 const SHORTCUTS: Shortcut[] = branch.features.shepherding
-  ? [ADD_KID, { ...MENU.flock, label: text.flock.mine }, MENU.roster, MENU.report]
+  ? [ADD_KID, MENU.roster, MENU.report]
   : [ADD_KID, ADD_SERVICE, MENU.ranking, MENU.report]
 
 /** Jadwal hari ini di urutan pertama. Yang absennya sedang dibuka tampil sebagai kartu besar. */
@@ -47,7 +47,7 @@ export function Today() {
       head={
         <header className="flex min-h-13 items-center gap-3">
           <div className="min-w-0 flex-1">
-            <p className="text-[0.95rem] leading-snug font-semibold text-muted">{formatLongDate(today)}</p>
+            <p className="mb-0.5 text-sm leading-snug font-semibold text-muted">{formatLongDate(today)}</p>
             <h1 className={TITLE}>{text.today.greeting(name)}</h1>
           </div>
           <Link to="/menu" aria-label={text.account.label} className="rounded-full lg:hidden">
@@ -68,18 +68,24 @@ export function Today() {
           {branch.features.serviceSchedule && <NextDuty />}
           {/* Di laptop menunya sudah ada di samping, jadi pintasannya hanya di HP. */}
           <nav aria-label={text.today.shortcuts} className="lg:hidden">
-            <ul className="grid grid-cols-4 gap-2.5">
-              {SHORTCUTS.map(({ to, label, felt }) => (
-                <li key={to}>
-                  <Link to={to} className="flex flex-col items-center gap-2 text-center">
-                    <span className="flex aspect-square w-full max-w-24 items-center justify-center rounded-3xl bg-field shadow-[inset_0_0_0_2px_var(--outline),0_4px_0_var(--outline)]">
-                      <Felt name={felt} className="size-[68%]" />
-                    </span>
-                    <span className="text-[0.84rem] leading-tight font-bold text-balance min-[360px]:text-[0.95rem]">{label}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            {(() => {
+              const shortcuts = role === 'superadmin' ? SHORTCUTS : SHORTCUTS.filter(({ to }) => to !== MENU.report.to)
+              const cols = shortcuts.length === 2 ? 'grid-cols-2' : shortcuts.length === 3 ? 'grid-cols-3' : 'grid-cols-4'
+              return (
+                <ul className={`grid gap-2.5 ${cols}`}>
+                  {shortcuts.map(({ to, label, felt }) => (
+                    <li key={to}>
+                      <Link to={to} className="flex flex-col items-center gap-2 text-center">
+                        <span className="flex aspect-square w-full max-w-24 items-center justify-center rounded-3xl bg-field shadow-[inset_0_0_0_2px_var(--outline),0_4px_0_var(--outline)]">
+                          <Felt name={felt} className="size-[68%]" />
+                        </span>
+                        <span className="text-[0.84rem] leading-tight font-bold text-balance min-[360px]:text-[0.95rem]">{label}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )
+            })()}
           </nav>
           {branch.features.serviceSchedule && role === 'superadmin' && <UnmadeRoster />}
           {pendingAccounts > 0 && (
@@ -89,7 +95,7 @@ export function Today() {
               <RowArrow />
             </Link>
           )}
-          {branch.features.serviceReport && <ReportAlerts />}
+          {branch.features.serviceReport && role === 'superadmin' && <ReportAlerts />}
         </div>
       </div>
     </Frame>
@@ -237,9 +243,9 @@ function Schedule({ services, unique }: { services: Service[]; unique: number })
   const pair = live.length > 1
   return (
     <section aria-label={text.today.count(services.length)}>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <h2 className="text-2xl leading-tight">{text.today.count(services.length)}</h2>
-        <p className="rounded-full bg-track px-3.5 py-1 font-bold">{text.today.present(unique)}</p>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line pb-4">
+        <h2 className="text-xl leading-tight">{text.today.count(services.length)}</h2>
+        <p className="rounded-full bg-track px-3.5 py-1 text-sm font-bold tabular-nums">{text.today.present(unique)}</p>
       </div>
       <div className="grid gap-8">
         {live.length > 0 && (
@@ -277,7 +283,7 @@ function Schedule({ services, unique }: { services: Service[]; unique: number })
 
 const Group = ({ title, mark, children }: { title: string | null; mark?: ReactNode; children: ReactNode }) => (
   <div>
-    {title && <h3 className="mb-3 flex items-center gap-2 text-lg leading-tight">{mark}{title}</h3>}
+    {title && <h3 className="mb-2.5 flex items-center gap-2 font-sans text-sm leading-tight font-bold tracking-wide text-muted uppercase">{mark}{title}</h3>}
     <ol className="grid gap-3 sm:grid-cols-2">{children}</ol>
   </div>
 )

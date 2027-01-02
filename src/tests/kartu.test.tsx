@@ -266,7 +266,7 @@ describe.runIf(branch.id === 'mdl')('Kartu Anak', () => {
     await waitFor(() => expect(made.saved).toHaveBeenCalledOnce())
   })
   it('FU-1 daftar kartu yang belum diambil bisa dipilih per batch', async () => {
-    const user = await server.openAs('pembina', '/rekap?bagian=kartu&daftar=kartu')
+    const user = await server.openAs('superadmin', '/rekap?bagian=kartu&daftar=kartu')
     await user.click(await button('Filter'))
     await user.click(screen.getByRole('button', { name: /^Batch 1 \(/ }))
     await user.click(screen.getByRole('button', { name: /^Lihat \d+ Anak$/ }))

@@ -55,7 +55,6 @@ const SUBJECTS: SubjectParts[] = [
   ...when<SubjectParts>(cards, { title: subjects.kartu, felt: 'idcard', look: { tint: 'green', puppet: 'cap' }, parts: [{ id: 'kartu', title: subjects.kartu }] }),
   ...when<SubjectParts>(hasPoints, { title: subjects.poin, felt: 'trophy', look: { tint: 'green', puppet: 'headband' }, parts: [{ id: 'poin', title: subjects.poin }] }),
 ]
-const PARTS = SUBJECTS.flatMap((subject) => subject.parts.map(({ id }) => id))
 /** LP-6: yang mengikuti rentang tanggal dan nama kegiatan. Kartu adalah keadaan hari ini. */
 const RANGED: PartId[] = ['anak', 'semua', 'ibadah', 'khusus', 'laporan', 'pembina']
 
@@ -81,9 +80,18 @@ function without(params: URLSearchParams, ...keys: string[]) {
 function ReportOf({ scope }: { scope: string }) {
   const { today } = useData()
   const { role } = useSession()
+  const isAdmin = role === 'superadmin'
+  const subjects = useMemo(
+    () =>
+      isAdmin
+        ? SUBJECTS
+        : SUBJECTS.map((item) => ({ ...item, parts: item.parts.filter((part) => part.id !== 'laporan') })),
+    [isAdmin],
+  )
+  const partsAllowed = useMemo(() => subjects.flatMap((item) => item.parts.map(({ id }) => id)), [subjects])
   const [params, setParams] = useSearchParams()
-  const shown = PARTS.find((id) => id === params.get('bagian')) ?? 'anak'
-  const subject = SUBJECTS.find((item) => item.parts.some(({ id }) => id === shown))!
+  const shown = partsAllowed.find((id) => id === params.get('bagian')) ?? 'anak'
+  const subject = subjects.find((item) => item.parts.some(({ id }) => id === shown))!
   /** Kehadiran yang sedang dihitung. Di bagian lain angkanya tetap dari semua ibadah, untuk unduhan lengkap. */
   const view = shown === 'ibadah' || shown === 'khusus' ? shown : 'semua'
   const go = (changes: Record<string, string | null>) =>
@@ -122,10 +130,10 @@ function ReportOf({ scope }: { scope: string }) {
   const kids = useKids(scope)
   const followUp = useFollowUp(scope)
   const list = FOLLOW_UPS.find((id) => LIST_PARAM[id] === params.get('daftar'))
-  const reports = useReportRows(scope)
+  const reports = useReportRows(scope, isAdmin)
   const wanted = JSON.stringify(filter)
-  const rows = useMemo(() => reports.data && reportsIn(reports.data, JSON.parse(wanted) as ReportFilter), [reports.data, wanted])
-  const services = useMemo(() => rows && serviceReportsPart(rows, role === 'superadmin'), [rows, role])
+  const rows = useMemo(() => (isAdmin && reports.data ? reportsIn(reports.data, JSON.parse(wanted) as ReportFilter) : undefined), [isAdmin, reports.data, wanted])
+  const services = useMemo(() => (isAdmin && rows ? serviceReportsPart(rows, true) : undefined), [isAdmin, rows])
   const narrowed = tools.active > 0
   const partOf = useMemo(() => {
     const [report, all] = [attendance.data, kids.data]
@@ -181,7 +189,7 @@ function ReportOf({ scope }: { scope: string }) {
   const openList = (id: FollowUpId) => go({ daftar: LIST_PARAM[id] })
   return (
     <Page title={text.report.title} actions={<><ScopePicker /><Downloads draft={draft} scope={scope} filter={filter} /></>}>
-      <Subjects items={SUBJECTS} chosen={subject} onChoose={(item) => item !== subject && show(item.parts[0]!.id)} />
+      <Subjects items={subjects} chosen={subject} onChoose={(item) => item !== subject && show(item.parts[0]!.id)} />
       {subject.parts.length > 1 && (
         <div className="mb-5">
           <Tabs label={text.report.services} items={subject.parts.map(({ id, title }) => ({ title, active: shown === id, onClick: () => show(id) }))} />

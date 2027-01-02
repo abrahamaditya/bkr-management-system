@@ -45,9 +45,9 @@ export function Login({ problem: initial }: { problem?: SignInProblem }) {
   return (
     <Backdrop
       bg={
-        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[62dvh] overflow-hidden sm:h-[68dvh]">
-          <img src={loginStage} alt="" className="h-full w-full object-cover object-center opacity-22" />
-          <div className="absolute inset-0 bg-linear-to-b from-stage/10 via-stage/45 to-stage" />
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[62dvh] overflow-hidden sm:hidden">
+          <img src={loginStage} alt="" className="h-[130%] w-full -translate-y-[23%] object-cover opacity-12" style={{ objectPosition: '45% 50%' }} />
+          <div className="absolute inset-0 bg-linear-to-b from-transparent from-10% via-stage/60 via-60% to-stage" />
         </div>
       }
       top={
@@ -69,7 +69,7 @@ export function Login({ problem: initial }: { problem?: SignInProblem }) {
           <GoogleMark />
           {busy ? text.login.leaving : text.login.google}
         </Button>
-        <p className="mt-3 text-muted">{text.login.note(branch.name)}</p>
+        <p className="mt-3 text-sm text-muted">{text.login.note(branch.name)}</p>
       </div>
     </Backdrop>
   )

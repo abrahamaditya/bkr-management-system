@@ -1,6 +1,6 @@
 import { CircleAlert, CircleCheckBig, Clock3, PenLine, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useParams } from 'react-router'
+import { Navigate, useParams } from 'react-router'
 import { useSession } from '../auth/session'
 import { Loaded, useToast } from '../components/data'
 import { ErrorNote, SaveBar, SubHeader } from '../components/form'
@@ -43,6 +43,8 @@ export function StatusText({ status, mark, children }: { status: ReportStatus; m
 /** Satu laporan ibadah: diisi, dikirim, ditandatangani, lalu diunduh (LI-1 sampai LI-13). */
 export function ServiceReportScreen() {
   const { serviceId = '' } = useParams()
+  const { role } = useSession()
+  if (role !== 'superadmin') return <Navigate to={`/kegiatan/${serviceId}`} replace />
   return (
     <Frame head={<SubHeader title={copy.title} fallback="/kegiatan" />}>
       <Loaded query={useServiceReport(serviceId)}>

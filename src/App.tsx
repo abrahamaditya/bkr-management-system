@@ -60,7 +60,7 @@ const Screens = () => (
             <Route path="kegiatan/baru" element={<NewService />} />
             <Route path="kegiatan/:serviceId/ubah" element={<EditService />} />
             {branch.features.serviceReport && <Route path="kegiatan/:serviceId/laporan" element={<ServiceReportScreen />} />}
-            <Route path="rekap" element={<Report />} />
+            <Route path="rekap" element={<SuperadminOnly to="/"><Report /></SuperadminOnly>} />
             {branch.features.cards && <Route path="kartu" element={<Cards />} />}
             {branch.features.cards && <Route path="kartu/uang" element={<CardPayments />} />}
             {branch.features.cards && <Route path="kartu/:batchId" element={<CardBatchScreen />} />}

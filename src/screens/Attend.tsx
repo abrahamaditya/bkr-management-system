@@ -1,6 +1,7 @@
 import { Check, CircleAlert, FileCheck2, RotateCcw, UserPlus, type LucideIcon } from 'lucide-react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
+import { useSession } from '../auth/session'
 import { Loaded } from '../components/data'
 import { ListBar, NoMatch, useList } from '../components/filter'
 import { Highlight, Searched } from '../components/Highlight'
@@ -57,6 +58,7 @@ export function Attend() {
 function Attending({ service, present }: { service: Service; present: ListedKid[] }) {
   const status = serviceStatus(service, useNow())
   const merged = service.mergedInto ?? null
+  const isAdmin = useSession().role === 'superadmin'
   // AB-15: setelah ditutup, absennya bisa dibuka lagi untuk yang terlewat. KG-13: yang digabung tidak menerima absen.
   const [adding, setAdding] = useState(false)
   const canAdd = status === 'ended' && !service.locked && !merged
@@ -150,7 +152,7 @@ function Attending({ service, present }: { service: Service; present: ListedKid[
               {formatClock(toInstant(service.date, service.time))}, {lowerFirst(text.today.attended({ present: present.length, incomplete: service.incomplete, mergedInto: merged }))}
             </p>
           </div>
-          {branch.features.serviceReport && hasReport(service.name) && (
+          {branch.features.serviceReport && isAdmin && hasReport(service.name) && (
             <Link to={`/kegiatan/${service.id}/laporan`} aria-label={text.serviceReport.title} className={`${QUIET} shrink-0`}>
               <FileCheck2 size={20} strokeWidth={2.6} aria-hidden="true" className="max-sm:hidden" />
               {text.serviceReport.short}

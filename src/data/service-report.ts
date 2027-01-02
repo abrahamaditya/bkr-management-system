@@ -11,13 +11,13 @@ export function useServiceReport(id: string) {
   const { api } = useData()
   return useQuery({ queryKey: ['service-report', id], queryFn: () => api.serviceReport(id) })
 }
-export function useReportRows(scope: string) {
+export function useReportRows(scope: string, enabled = true) {
   const { api } = useData()
-  return useQuery({ queryKey: ['service-report-rows', scope], queryFn: () => api.serviceReportRows(scope), enabled: branch.features.serviceReport })
+  return useQuery({ queryKey: ['service-report-rows', scope], queryFn: () => api.serviceReportRows(scope), enabled: branch.features.serviceReport && enabled })
 }
-export function useReportAlerts() {
+export function useReportAlerts(enabled = true) {
   const { api } = useData()
-  return useQuery({ queryKey: ['report-alerts'], queryFn: () => api.reportAlerts(), enabled: branch.features.serviceReport, refetchInterval: 5 * 60_000 })
+  return useQuery({ queryKey: ['report-alerts'], queryFn: () => api.reportAlerts(), enabled: branch.features.serviceReport && enabled, refetchInterval: 5 * 60_000 })
 }
 export function useReportPosts() {
   const { api } = useData()

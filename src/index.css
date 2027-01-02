@@ -311,6 +311,9 @@
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
   }
+  html:has([data-backdrop]) {
+    overflow-y: auto;
+  }
   /* Hint di dalam isian lebih tipis daripada isinya, supaya tidak dikira sudah terisi. */
   ::placeholder {
     color: var(--muted);

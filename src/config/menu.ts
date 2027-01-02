@@ -64,7 +64,7 @@ const when = (shown: boolean, ...items: MenuItem[]) => (shown ? items : [])
 export function menuGroups(role: Role | null): MenuGroup[] {
   const superadmin = role === 'superadmin'
   const groups: MenuGroup[] = [
-    { title: null, items: [MENU.today, MENU.services, MENU.report] },
+    { title: null, items: [MENU.today, MENU.services, ...when(superadmin, MENU.report)] },
     {
       title: text.nav.groups.kids,
       items: [MENU.kids, ...when(points, MENU.ranking), ...when(shepherding, MENU.flock), ...when(cards, MENU.cards)],

@@ -156,12 +156,12 @@ describe.skipIf(!branch.features.serviceReport)('Laporan ibadah', () => {
     const user = await server.openAs('pembina', path)
     await screen.findByRole('region', { name: 'Jumlah Anak' })
     await step(user, 'Persembahan')
-    expect(screen.getByText('Setelah disimpan, hanya Super Admin yang bisa melihatnya.')).toBeInTheDocument()
+    expect(screen.getByText('Setelah disimpan, hanya Admin yang bisa melihatnya.')).toBeInTheDocument()
     await step(user, 'Jumlah Anak')
     await fill(user)
     await waitFor(async () => expect((await stored())?.offering).toBe(1250000), { timeout: 4000 })
     await server.openAs('pembina', path)
-    expect(await screen.findByText('Sudah diisi, hanya terlihat Super Admin.')).toBeInTheDocument()
+    expect(await screen.findByText('Sudah diisi, hanya terlihat Admin.')).toBeInTheDocument()
     expect(document.body.textContent).not.toContain('1.250.000')
   })
 
@@ -253,7 +253,7 @@ describe.skipIf(!branch.features.serviceReport)('Laporan ibadah', () => {
 
     user = await server.openAs('pembina', path)
     expect((await screen.findAllByText('Masih perlu penyesuaian'))[0]!.parentElement).toHaveTextContent('Pengantar kurang satu')
-    expect(screen.getByText('Sudah diisi, hanya terlihat Super Admin.')).toBeInTheDocument()
+    expect(screen.getByText('Sudah diisi, hanya terlihat Admin.')).toBeInTheDocument()
     // Jumlah persembahannya tidak perlu diketik ulang.
     await user.click(screen.getByRole('button', { name: 'Kirim Laporan' }))
     await waitFor(async () => expect(await stored()).toMatchObject({ status: 'menunggu', offering: 1250000 }))

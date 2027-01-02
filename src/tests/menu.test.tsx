@@ -21,12 +21,12 @@ const groupsIn = (parent: HTMLElement, role: 'group' | 'region') =>
 /** Semua menu. Di laptop, Pengaturan ada di kotak akun, jadi tidak ikut kelompok terakhir. */
 const SIDEBAR: Record<Role, string[][]> = isArcadia
   ? {
-      pembina: [['', 'Hari Ini', 'Kegiatan', 'Rekap'], ['Anak', 'Daftar Anak', 'Peringkat'], ['Pembina', 'Daftar Pembina'], ['', 'Pengaturan']],
+      pembina: [['', 'Hari Ini', 'Kegiatan'], ['Anak', 'Daftar Anak', 'Peringkat'], ['Pembina', 'Daftar Pembina'], ['', 'Pengaturan']],
       superadmin: [['', 'Hari Ini', 'Kegiatan', 'Rekap'], ['Anak', 'Daftar Anak', 'Peringkat'], ['Pembina', 'Daftar Pembina', 'Akun dan Peran1'], ['', 'Tutup Periode', 'Pengaturan']],
     }
   : {
       pembina: [
-        ['', 'Hari Ini', 'Kegiatan', 'Rekap'],
+        ['', 'Hari Ini', 'Kegiatan'],
         ['Anak', 'Daftar Anak', 'Penggembalaan', 'Kartu Anak'],
         ['Pembina', 'Jadwal Saya', 'Jadwal Pelayanan', 'Daftar Pembina'],
         ['', 'Pengaturan'],
@@ -42,12 +42,14 @@ const SIDEBAR: Record<Role, string[][]> = isArcadia
 describe.each(['pembina', 'superadmin'] as const)('Menu untuk %s', (role) => {
   it('di laptop dikelompokkan di samping, dengan akun, Pengaturan, dan Keluar di bawahnya', async () => {
     setWide(true)
-    await server.openAs(role, '/rekap')
+    const path = role === 'superadmin' ? '/rekap' : '/pembina'
+    const label = role === 'superadmin' ? 'Rekap' : 'Daftar Pembina'
+    await server.openAs(role, path)
     const menu = await nav()
     const groups = SIDEBAR[role].map((group) => group.filter((name) => name !== 'Pengaturan')).filter((group) => group.length > 1)
     await waitFor(() => expect(groupsIn(menu, 'group')).toEqual(groups))
     expect(within(menu).queryByRole('link', { name: 'Absen' })).toBeNull()
-    expect(within(menu).getByRole('link', { name: 'Rekap' })).toHaveAttribute('aria-current', 'page')
+    expect(within(menu).getByRole('link', { name: label })).toHaveAttribute('aria-current', 'page')
     const account = within(within(menu).getByRole('region', { name: 'Akun' }))
     expect(account.getByRole('link', { name: 'Pengaturan' })).toHaveAttribute('href', '/pengaturan')
     expect(account.getByRole('button', { name: 'Keluar' })).toBeInTheDocument()
@@ -77,9 +79,9 @@ describe('Navigasi di HP', () => {
   const active = async () => within(await nav()).getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page').map((link) => link.textContent)
 
   it('halaman yang dibuka dari Menu menyalakan tombol Menu dan bisa kembali', async () => {
-    const user = await server.openAs('pembina', '/rekap')
+    const user = await server.openAs('superadmin', '/rekap')
     await heading('Rekap')
-    expect(await active()).toEqual(['Menu'])
+    expect(await active()).toEqual(['1Menu'])
     await user.click(screen.getByRole('button', { name: 'Kembali' }))
     expect(await heading('Menu')).toBeInTheDocument()
   })
@@ -103,13 +105,13 @@ describe('Navigasi di HP', () => {
     await user.click(await screen.findByRole('button', { name: 'Kembali' }))
     expect(await screen.findByRole('searchbox', { name: 'Cari nama kegiatan' })).toHaveValue(word)
   })
-  it('Hari Ini punya empat pintasan sesuai cabang, dan semuanya membuka halaman yang ada', async () => {
+  it('Hari Ini punya pintasan sesuai cabang dan peran, dan semuanya membuka halaman yang ada', async () => {
     await server.openAs('pembina', '/')
     const shortcuts = within(await screen.findByRole('navigation', { name: 'Pintasan' })).getAllByRole('link')
     expect(shortcuts.map((link) => [link.textContent, link.getAttribute('href')])).toEqual(
       isArcadia
-        ? [['Tambah Anak', '/anak/baru'], ['Tambah Kegiatan', '/kegiatan/baru'], ['Peringkat', '/peringkat'], ['Rekap', '/rekap']]
-        : [['Tambah Anak', '/anak/baru'], ['Anak Saya', '/penggembalaan'], ['Jadwal Pelayanan', '/jadwal'], ['Rekap', '/rekap']],
+        ? [['Tambah Anak', '/anak/baru'], ['Tambah Kegiatan', '/kegiatan/baru'], ['Peringkat', '/peringkat']]
+        : [['Tambah Anak', '/anak/baru'], ['Jadwal Pelayanan', '/jadwal']],
     )
     for (const link of shortcuts) {
       await server.openAs('pembina', link.getAttribute('href')!)

@@ -46,7 +46,7 @@ const bars = (section: HTMLElement) => within(section).getAllByRole('listitem').
 
 describe('Rekap', () => {
   it('LP-1 dan LP-2 angkanya sama dengan isi database, tanpa tanggal yang absennya masih dibuka', async () => {
-    const user = await server.openAs('pembina', '/rekap')
+    const user = await server.openAs('superadmin', '/rekap')
     const [expected] = await server.query<{ kids: number; services: number; attendance: number; average: string; fresh: number; registered: number }>(`
       with s as (select * from public.services where scope = $1 and service_date < '2026-12-27'),
         d as (select s.service_date, count(distinct a.kid_id) as n from s left join public.attendance a on a.service_id = s.id group by 1)
@@ -74,7 +74,7 @@ describe('Rekap', () => {
     expect(screen.getByText(note)).toBeInTheDocument()
   })
   it('setiap hal yang dilihat hanya berisi bagiannya sendiri', async () => {
-    const user = await server.openAs('pembina', '/rekap')
+    const user = await server.openAs('superadmin', '/rekap')
     await region('Anak')
     const subjects = within(screen.getByRole('group', { name: 'Pilih rekap' })).getAllByRole('button')
     expect(subjects.map((item) => item.textContent)).toEqual(['Anak', 'Ibadah', ...(isArcadia ? ['Poin'] : ['Kakak Pembina', 'Kartu Anak'])])
@@ -96,7 +96,7 @@ describe('Rekap', () => {
     expect(screen.queryByRole('button', { name: 'Filter' })).toBeNull()
   })
   it('LP-13 setiap garis tren menyebut naik atau turun berapa persen', async () => {
-    const user = await server.openAs('pembina', '/rekap')
+    const user = await server.openAs('superadmin', '/rekap')
     const weeks = (await region('Anak Hadir per Minggu')).textContent!
     const [, way, percent] = weeks.match(/(Naik|Turun) (\d+)%/)!
     const [from, to] = weeks.match(/Garis tren dari ([\d,]+) ke ([\d,]+) anak/)!.slice(1).map((value) => Number(value.replace(',', '.'))) as [number, number]
@@ -107,7 +107,7 @@ describe('Rekap', () => {
     for (const service of within(await region('Tren Setiap Ibadah')).getAllByRole('listitem')) expect(service).toHaveTextContent(/(Naik|Turun) (\d+%|dari [\d,]+)|Tetap/)
   })
   it('bentuk grafik bisa diganti, dan pilihannya diingat di perangkat itu', async () => {
-    const user = await server.openAs('pembina', '/rekap')
+    const user = await server.openAs('superadmin', '/rekap')
     const weeks = within(await region('Anak Hadir per Minggu'))
     await user.click(weeks.getByRole('button', { name: 'Angka' }))
     expect(weeks.getAllByRole('row')).toHaveLength(13)
@@ -117,11 +117,11 @@ describe('Rekap', () => {
     expect(services.getAllByRole('columnheader').map((item) => item.textContent)).toEqual(['Ibadah', 'Kali diadakan', 'Total kehadiran', 'Rata-rata hadir'])
     // Rata-rata bukan bagian dari satu jumlah, jadi tidak bisa digambar sebagai lingkaran.
     expect(services.queryByRole('button', { name: 'Lingkaran' })).toBeNull()
-    await server.openAs('pembina', '/rekap')
+    await server.openAs('superadmin', '/rekap')
     expect(within(await region('Anak Hadir per Minggu')).getAllByRole('row')).toHaveLength(13)
   })
   it('bagiannya bisa disembunyikan, diurutkan, dan dikembalikan', async () => {
-    const user = await server.openAs('pembina', '/rekap')
+    const user = await server.openAs('superadmin', '/rekap')
     await region('Anak')
     const titles = () => headings(screen.getByRole('region', { name: 'Anak' }))
     const first = KID_TITLES
@@ -139,7 +139,7 @@ describe('Rekap', () => {
     expect(sheet.queryByRole('button', { name: 'Kembalikan ke Awal' })).toBeNull()
   })
   it('dari grafik ibadah bisa langsung membuka rekap satu ibadah', async () => {
-    const user = await server.openAs('pembina', '/rekap?bagian=semua')
+    const user = await server.openAs('superadmin', '/rekap?bagian=semua')
     await user.click(within(await region('Rata-Rata Hadir per Ibadah')).getByRole('button', { name: new RegExp(`^${FIRST}`) }))
     expect(screen.getByRole('button', { name: 'Per Ibadah' })).toHaveAttribute('aria-pressed', 'true')
     expect(within(await screen.findByRole('group', { name: 'Pilih ibadah' })).getByRole('button', { name: FIRST })).toHaveAttribute('aria-pressed', 'true')
@@ -163,7 +163,7 @@ describe('Rekap', () => {
     expect(within(screen.getByRole('dialog', { name: 'Filter' })).queryByRole('heading', { name: 'Ibadah' })).toBeNull()
   })
   it('LP-9 rentang kehadiran membuka daftar anaknya, dan rentangnya bisa diubah', async () => {
-    const user = await server.openAs('pembina', '/rekap')
+    const user = await server.openAs('superadmin', '/rekap')
     const counts = await server.query<{ name: string; n: number }>(`
       select k.name, (select count(*)::int from public.attendance a join public.services s on s.id = a.service_id where a.kid_id = k.id and s.scope = $1 and s.service_date < '2026-12-27') as n
       from public.kids k where k.created_at < '2026-12-21'`, [NOW])
@@ -189,7 +189,7 @@ describe('Rekap', () => {
     expect(screen.getByLabelText('Paling Sedikit')).toHaveValue('5')
   })
   it('tiga teratas mendapat medali, dan yang sama banyak berperingkat sama', async () => {
-    const user = await server.openAs('pembina', '/rekap')
+    const user = await server.openAs('superadmin', '/rekap')
     const times = (await server.query<{ n: number }>(`
       select count(*)::int as n from public.attendance a join public.services s on s.id = a.service_id
       where s.scope = $1 and s.service_date < '2026-12-27' group by a.kid_id order by 1 desc`, [NOW])).map(({ n }) => n)
@@ -212,11 +212,11 @@ describe('Rekap', () => {
     const [top] = await server.query<{ id: string; name: string; n: number }>(`
       select k.id, k.name, count(*)::int as n from public.attendance a join public.services s on s.id = a.service_id join public.kids k on k.id = a.kid_id
       where s.scope = $1 and s.service_date < '2026-12-27' group by k.id order by n desc, lower(k.name) limit 1`, [NOW])
-    await server.openAs('pembina', '/rekap')
+    await server.openAs('superadmin', '/rekap')
     await region(KID_NAMES)
     const before = await numbers()
     await server.query('delete from public.kids where id = $1', [top!.id])
-    const user = await server.openAs('pembina', '/rekap')
+    const user = await server.openAs('superadmin', '/rekap')
     const section = await region(KID_NAMES)
     const row = within(section).getAllByRole('listitem').find((item) => item.textContent!.includes(top!.name))!
     expect(row).toHaveTextContent(new RegExp(`Data anak sudah dihapus${top!.n} kali$`))
@@ -229,13 +229,13 @@ describe('Rekap', () => {
     expect(sheet.queryByRole('link', { name: new RegExp(top!.name) })).toBeNull()
   })
   it('LP-8 ibadah khusus punya rekapnya sendiri', async () => {
-    const user = await server.openAs('pembina', '/rekap?bagian=khusus')
+    const user = await server.openAs('superadmin', '/rekap?bagian=khusus')
     expect(await heading(/^Belum ada ibadah khusus yang selesai di /)).toBeInTheDocument()
     await server.query(`
       with s as (insert into public.services (name, service_date, start_time) values ('Ibadah Paskah I', '2026-11-14', '09:00'), ('Ibadah Paskah II', '2026-11-14', '11:00') returning id, name)
       insert into public.attendance (service_id, kid_id, method, attended_at)
       select s.id, k.id, 'Manual', '2026-11-14 09:00+07' from s join lateral (select id from public.kids where created_at < '2026-11-01' order by id limit case when s.name = 'Ibadah Paskah I' then 3 else 5 end) k on true`)
-    await server.openAs('pembina', '/rekap?bagian=semua')
+    await server.openAs('superadmin', '/rekap?bagian=semua')
     // Di Semua Ibadah keduanya menjadi satu baris, supaya ibadah rutin tetap mudah dibandingkan.
     const totals = await region('Total Kehadiran per Ibadah')
     expect(bars(totals).at(-1)).toBe('Ibadah khusus2 kali diadakan8')
@@ -253,12 +253,12 @@ describe('Rekap', () => {
       await server.query(`with s as (insert into public.services (name, service_date, start_time) values ($1, $2, $3) returning id)
         insert into public.attendance (service_id, kid_id, method, attended_at) select s.id, k.id, 'Manual', ($2 || ' ' || $3)::timestamp at time zone 'Asia/Jakarta' from s, (select id from public.kids order by id limit 3) k`, [name, day, time])
     const [real] = await server.query<{ held: number }>(`select count(*)::int as held from public.services where name = $1 and service_date between '2026-05-31' and '2026-12-26'`, [IV])
-    await server.openAs('pembina', `/rekap?bagian=ibadah&ibadah=${encodeURIComponent(IV)}`)
+    await server.openAs('superadmin', `/rekap?bagian=ibadah&ibadah=${encodeURIComponent(IV)}`)
     expect(await region(IV)).toHaveTextContent(`Diadakan ${real!.held} kali`)
     expect(await region('Anak Hadir per Tanggal')).toHaveTextContent('Pukul 13.30, mulai 31 Mei 2026')
-    await server.openAs('pembina', `/rekap?bagian=ibadah&ibadah=${encodeURIComponent(IV)}&tanggal=2026-05-01..2026-05-30`)
+    await server.openAs('superadmin', `/rekap?bagian=ibadah&ibadah=${encodeURIComponent(IV)}&tanggal=2026-05-01..2026-05-30`)
     expect(await screen.findByText('Ibadah Reguler IV dihitung mulai 31 Mei 2026.')).toBeInTheDocument()
-    await server.openAs('pembina', '/rekap?bagian=semua')
+    await server.openAs('superadmin', '/rekap?bagian=semua')
     expect(await screen.findByText(/\. Ibadah Reguler IV dihitung mulai 31 Mei 2026\. Kehadiran sebelumnya tetap masuk total kehadiran\.$/)).toBeInTheDocument()
   })
   it.skipIf(isArcadia)('LP-16 ibadah yang kehadirannya tidak lengkap tidak menurunkan rata-rata, dan tanggalnya disebut', async () => {
@@ -268,13 +268,13 @@ describe('Rekap', () => {
     const [real] = await server.query<{ average: number }>(
       `select avg(n)::float as average from (select (select count(*) from public.attendance a where a.service_id = s.id) as n from public.services s
        where s.name = $1 and s.scope = '2026' and s.service_date < '2026-12-27' and s.id <> $2) t`, [FIRST, marked])
-    await server.openAs('pembina', `/rekap?bagian=ibadah&ibadah=${encodeURIComponent(FIRST)}`)
+    await server.openAs('superadmin', `/rekap?bagian=ibadah&ibadah=${encodeURIComponent(FIRST)}`)
     const section = await region(FIRST)
     expect(section).toHaveTextContent('Kehadiran 13 Des tidak lengkap, jadi tidak dihitung di rata-rata dan grafik.')
     expect(await numbers()).toMatchObject({ 'Rata-rata hadir': shown(real!.average) })
   })
   it.skipIf(isArcadia)('LP-11 kakak yang paling sering melayani, dengan daftar lengkap yang bisa dicari menurut tugas', async () => {
-    const user = await server.openAs('pembina', '/rekap?bagian=ibadah&ibadah=Ibadah%20Reguler%20I')
+    const user = await server.openAs('superadmin', '/rekap?bagian=ibadah&ibadah=Ibadah%20Reguler%20I')
     const [top] = await server.query<{ name: string; times: number }>(`
       select h.name, count(distinct s.id)::int as times from public.services s join public.roster_blocks b on b.name = s.name and not b.removed join public.roster_rows r on r.block_id = b.id
         join public.roster_entries e on e.row_id = r.id and e.day = s.service_date join public.helpers h on h.id = e.helper_id
@@ -287,7 +287,7 @@ describe('Rekap', () => {
     expect(await screen.findByRole('dialog', { name: 'Kakak Menurut Kali Melayani' })).toHaveTextContent(top!.name)
   })
   it.skipIf(isArcadia)('LP-14 Kakak Pembina menghitung semua ibadah, dan yang belum melayani ikut disebut', async () => {
-    const user = await server.openAs('pembina', '/rekap?bagian=pembina')
+    const user = await server.openAs('superadmin', '/rekap?bagian=pembina')
     const helpers = await server.query<{ name: string; active: boolean; times: number }>(`
       select h.name, h.active, (select count(distinct s.id)::int from public.services s join public.roster_blocks b on b.name = s.name and not b.removed join public.roster_rows r on r.block_id = b.id
         join public.roster_entries e on e.row_id = r.id and e.day = s.service_date where e.helper_id = h.id and s.scope = '2026' and s.service_date < '2026-12-27') as times
@@ -310,11 +310,11 @@ describe('Rekap', () => {
   })
   it.skipIf(isArcadia)('LP-14 tanpa jadwal yang terbit, dijelaskan kenapa kosong', async () => {
     await server.query('delete from public.roster_entries')
-    await server.openAs('pembina', '/rekap?bagian=pembina')
+    await server.openAs('superadmin', '/rekap?bagian=pembina')
     expect(await heading('Belum ada kakak yang tercatat melayani')).toBeInTheDocument()
   })
   it.skipIf(isArcadia)('Kartu Anak: isi setiap batch dan uang cetak ulangnya sama dengan database', async () => {
-    const user = await server.openAs('pembina', '/rekap?bagian=kartu')
+    const user = await server.openAs('superadmin', '/rekap?bagian=kartu')
     const [kids] = await server.query<{ printed: number; waiting: number }>('select count(*) filter (where card_printed)::int as printed, count(*) filter (where card_printed and not card_delivered)::int as waiting from public.kids')
     await region('Kartu Anak')
     const stats = await numbers()
@@ -333,7 +333,7 @@ describe('Rekap', () => {
     expect(await screen.findByRole('dialog', { name: 'Kartu Belum Diambil' })).toBeInTheDocument()
   })
   it('memilih bulan mengubah kehadiran, sedangkan jumlah anak terdaftar tetap', async () => {
-    const user = await server.openAs('pembina', '/rekap')
+    const user = await server.openAs('superadmin', '/rekap')
     const about = async () => (await Promise.all(['Umur Anak', 'Kelompok Umur'].map(async (name) => within(await region(name)).getAllByRole('listitem').map((item) => item.textContent)))).flat()
     const [everyone, registered] = [await about(), (await numbers())['Anak terdaftar']]
     expect(await region('Kelompok Umur')).not.toHaveTextContent('Semua anak terdaftar')
@@ -351,7 +351,7 @@ describe('Rekap', () => {
     expect(await screen.findByText(/^2 kegiatan selesai dalam /)).toBeInTheDocument()
   })
   it('grafik mingguan bisa dibaca dengan keyboard', async () => {
-    const user = await server.openAs('pembina', '/rekap')
+    const user = await server.openAs('superadmin', '/rekap')
     const weeks = within(await region('Anak Hadir per Minggu'))
     await user.click(weeks.getByRole('button', { name: 'Angka' }))
     const rows = weeks.getAllByRole('row').map((row) => within(row).queryAllByRole('cell').map((cell) => cell.textContent))
@@ -363,7 +363,7 @@ describe('Rekap', () => {
     expect(chart).toHaveTextContent(`${rows.at(-2)![1]} anak${rows.at(-2)![0]}`)
   })
   it('sebaran anak mengikuti cabang dan membuka daftar anaknya', async () => {
-    const user = await server.openAs('pembina', '/rekap')
+    const user = await server.openAs('superadmin', '/rekap')
     const about = await region('Anak')
     const link = within(about).getByRole('link', { name: isArcadia ? /^Belum punya grup/ : /^4-6 tahun/ })
     const count = /\d+$/.exec(link.textContent!)![0]
@@ -371,7 +371,7 @@ describe('Rekap', () => {
     expect(await screen.findByText(`${count} dari 20 anak`)).toBeInTheDocument()
   })
   it.runIf(isArcadia)('poin per kategori jumlahnya sama dengan total', async () => {
-    await server.openAs('pembina', '/rekap?bagian=poin')
+    await server.openAs('superadmin', '/rekap?bagian=poin')
     const part = await region(`Poin Periode ${NOW}`)
     const [{ total }] = (await server.query<{ total: number }>('select sum(total)::int as total from public.kid_points where period = $1', [NOW])) as [{ total: number }]
     const shown = bars(within(part).getByRole('region', { name: 'Poin per Kategori' })).map((row) => Number(/[\d.]+$/.exec(row!)![0].replace('.', '')))
@@ -380,7 +380,7 @@ describe('Rekap', () => {
   })
   it('periode tanpa kegiatan yang selesai tidak menampilkan grafik kosong', async () => {
     await server.query('delete from public.services where scope = $1', [NOW])
-    const user = await server.openAs('pembina', '/rekap')
+    const user = await server.openAs('superadmin', '/rekap')
     expect(await screen.findByText(isArcadia ? 'Belum ada kegiatan yang selesai di periode 2026-27' : 'Belum ada kegiatan yang selesai di tahun 2026')).toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Anak Hadir per Minggu' })).not.toBeInTheDocument()
     // Data anaknya tetap ada, karena tidak bergantung pada kegiatan.
@@ -401,7 +401,7 @@ describe('Rekap', () => {
       })
     })
     const openSheet = async () => {
-      const user = await server.openAs('pembina', '/rekap')
+      const user = await server.openAs('superadmin', '/rekap')
       const button = await screen.findByRole('button', { name: 'Unduh Rekap' })
       await waitFor(() => expect(button).toBeEnabled())
       await user.click(button)
@@ -441,7 +441,7 @@ describe('Rekap', () => {
       expect(everything).not.toMatch(/0812000|Jl\. Contoh|Ratna/)
     })
     it('LP-6 unduhan Per Ibadah hanya berisi ibadah itu', async () => {
-      const user = await server.openAs('pembina', '/rekap?bagian=ibadah')
+      const user = await server.openAs('superadmin', '/rekap?bagian=ibadah')
       const button = await screen.findByRole('button', { name: 'Unduh Rekap' })
       await waitFor(() => expect(button).toBeEnabled())
       await user.click(button)
@@ -469,7 +469,7 @@ describe.skipIf(isArcadia)('Anak yang perlu perhatian', () => {
   const names = () => within(screen.getByRole('dialog')).getAllByRole('link').map((link) => link.querySelector('.line-clamp-2')!.textContent)
   const panel = () => region('Perlu Perhatian')
   it('FU-1 halaman Anak menulis dua jumlahnya, dan setiap jumlah membuka daftar anaknya', async () => {
-    const user = await server.openAs('pembina', PAGE)
+    const user = await server.openAs('superadmin', PAGE)
     const rows = () => panel().then((section) => within(section).getAllByRole('button').filter((button) => button.closest('li')))
     expect((await rows()).map((row) => row.textContent)).toEqual(['Belum pernah hadir1', 'Hadir di bawah 50%1'])
     await user.click((await rows())[0]!)
@@ -483,25 +483,25 @@ describe.skipIf(isArcadia)('Anak yang perlu perhatian', () => {
   })
   it('FU-1 kartu yang belum diambil ada di Kartu Anak, dengan daftar anaknya', async () => {
     const waiting = (await server.query<{ name: string }>('select name from public.kids where card_printed and not card_delivered order by name')).map((kid) => kid.name)
-    const user = await server.openAs('pembina', '/rekap?bagian=kartu')
+    const user = await server.openAs('superadmin', '/rekap?bagian=kartu')
     await user.click(within(await region('Kartu Diambil')).getByRole('button', { name: /^Belum diambil/ }))
     expect(names()).toEqual(waiting)
   })
   it('hanya informasi: namanya membuka profil anak, tanpa tombol WhatsApp', async () => {
     await server.query(`update public.kids set mobile = '081234567890' where id = 'THEO-0001'`)
-    await server.openAs('pembina', `${PAGE}?daftar=belum-hadir`)
+    await server.openAs('superadmin', `${PAGE}?daftar=belum-hadir`)
     expect(await screen.findByRole('link', { name: /^Theo Marcellino/ })).toHaveAttribute('href', '/anak/THEO-0001')
     expect(screen.queryByRole('link', { name: /WhatsApp/ })).toBeNull()
   })
   it('nomor HP dari daftarnya tidak tersimpan di HP', async () => {
-    await server.openAs('pembina', `${PAGE}?bagian=kartu&daftar=kartu`)
+    await server.openAs('superadmin', `${PAGE}?bagian=kartu&daftar=kartu`)
     await heading('Kartu Belum Diambil')
     await new Promise((resolve) => setTimeout(resolve, 1000))
     expect(JSON.stringify({ ...localStorage })).not.toMatch(/0812000/)
   })
   it('jumlah yang nol tidak bisa dibuka', async () => {
     await server.query('update public.kids set card_delivered = card_printed')
-    await server.openAs('pembina', '/rekap?bagian=kartu')
+    await server.openAs('superadmin', '/rekap?bagian=kartu')
     const cards = await region('Kartu Diambil')
     expect(cards).toHaveTextContent('Belum diambil0')
     expect(within(cards).queryByRole('button', { name: /^Belum diambil/ })).toBeNull()

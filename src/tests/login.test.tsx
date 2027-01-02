@@ -27,11 +27,13 @@ describe('Masuk', () => {
     ['pembina', 'Kak Aurel', 'Kakak Pembina'],
     ['superadmin', 'Kak Galuh', 'Super Admin'],
   ] as const)('AK-1 %s kembali dari Google dengan nama dan perannya', async (account, name, role) => {
-    server.open('/rekap')
+    const target = account === 'superadmin' ? '/rekap' : '/kegiatan'
+    const title = account === 'superadmin' ? 'Rekap' : 'Kegiatan'
+    server.open(target)
     await enter()
-    await server.chooseGoogle(account, '/rekap')
+    await server.chooseGoogle(account, target)
     expect(await screen.findByRole('region', { name: 'Akun' })).toHaveTextContent(`${name}${role}`)
-    expect(await heading('Rekap')).toBeInTheDocument()
+    expect(await heading(title)).toBeInTheDocument()
     expect(window.location.search).toBe('')
   })
   it('selalu menawarkan pilihan akun, dan yang kembali lewat alamat hanya kode sekali pakai', async () => {
