@@ -45,7 +45,7 @@ async function pickCounter(user: User, name = 'Bramantyo Wijana') {
 async function fill(user: User) {
   await screen.findByRole('region', { name: 'Jumlah Anak' })
   for (const [i, box] of kidsBoxes().entries()) await user.type(box, String(i + 2))
-  await user.type(screen.getByLabelText('Jumlah Pendamping'), '4')
+  await user.type(screen.getByLabelText('Jumlah Pengantar'), '4')
   await next(user)
   await next(user)
   await next(user)
@@ -69,7 +69,7 @@ describe.skipIf(!branch.features.serviceReport)('Laporan ibadah', () => {
     const user = await server.openAs('pembina', await pathOf())
     const review = await step(user, 'Periksa dan Kirim')
     const empties = () => review.getAllByText('Belum diisi').map((item) => item.previousElementSibling!.textContent)
-    expect(empties()).toEqual(['Kelas Kecil', 'Kelas Besar', 'Total Anak', 'Jumlah Pendamping', 'Jumlah Persembahan', 'Dihitung Oleh'])
+    expect(empties()).toEqual(['Kelas Kecil', 'Kelas Besar', 'Total Anak', 'Jumlah Pengantar', 'Jumlah Persembahan', 'Dihitung Oleh'])
     // Belum ada yang dihitung, jadi belum disebut kurang dari absen.
     expect(review.getByText('Di aplikasi 3 anak')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Kirim|^Tanda Tangani/ })).toBeNull()
@@ -79,7 +79,7 @@ describe.skipIf(!branch.features.serviceReport)('Laporan ibadah', () => {
     expect(screen.getByRole('heading', { name: 'Jumlah Anak' })).toHaveFocus()
     expect(kidsBoxes()[0]).toBeInvalid()
     for (const box of kidsBoxes()) await user.type(box, '2')
-    await user.type(screen.getByLabelText('Jumlah Pendamping'), '1')
+    await user.type(screen.getByLabelText('Jumlah Pengantar'), '1')
     await user.click(screen.getByRole('button', { name: 'Selesai' }))
     const again = within(screen.getByRole('region', { name: 'Periksa dan Kirim' }))
     expect(again.getAllByText('Belum diisi').map((item) => item.previousElementSibling!.textContent)).toEqual(['Jumlah Persembahan', 'Dihitung Oleh'])
@@ -94,7 +94,7 @@ describe.skipIf(!branch.features.serviceReport)('Laporan ibadah', () => {
     // Hanya isian langkah ini yang tampil.
     expect(screen.queryByLabelText('Jumlah Persembahan')).toBeNull()
     for (const box of kidsBoxes()) await user.type(box, '3')
-    await user.type(screen.getByLabelText('Jumlah Pendamping'), '2')
+    await user.type(screen.getByLabelText('Jumlah Pengantar'), '2')
     await next(user)
     expect(screen.getByRole('heading', { name: 'Pengajaran dan Aktivitas' })).toHaveFocus()
     await user.type(screen.getByLabelText('Pengajaran Kelas Kecil'), 'Daud dan Goliat')
@@ -247,12 +247,12 @@ describe.skipIf(!branch.features.serviceReport)('Laporan ibadah', () => {
     await user.click(screen.getByRole('button', { name: 'Masih Perlu Penyesuaian' }))
     await user.click(dialog('Masih Perlu Penyesuaian').getByRole('button', { name: 'Kirim' }))
     expect(dialog('Masih Perlu Penyesuaian').getByText('Tulis dulu apa yang perlu disesuaikan.')).toBeInTheDocument()
-    await user.type(dialog('Masih Perlu Penyesuaian').getByLabelText('Apa yang Perlu Disesuaikan?'), 'Pendamping kurang satu')
+    await user.type(dialog('Masih Perlu Penyesuaian').getByLabelText('Apa yang Perlu Disesuaikan?'), 'Pengantar kurang satu')
     await user.click(dialog('Masih Perlu Penyesuaian').getByRole('button', { name: 'Kirim' }))
     await waitFor(async () => expect((await stored())?.status).toBe('penyesuaian'))
 
     user = await server.openAs('pembina', path)
-    expect((await screen.findAllByText('Masih perlu penyesuaian'))[0]!.parentElement).toHaveTextContent('Pendamping kurang satu')
+    expect((await screen.findAllByText('Masih perlu penyesuaian'))[0]!.parentElement).toHaveTextContent('Pengantar kurang satu')
     expect(screen.getByText('Sudah diisi, hanya terlihat Super Admin.')).toBeInTheDocument()
     // Jumlah persembahannya tidak perlu diketik ulang.
     await user.click(screen.getByRole('button', { name: 'Kirim Laporan' }))
@@ -343,7 +343,7 @@ describe.skipIf(!branch.features.serviceReport)('Laporan ibadah', () => {
 
     await server.openAs('pembina', '/rekap?bagian=laporan')
     const details = await screen.findByRole('region', { name: 'Rincian Laporan Ibadah' })
-    expect(details).toHaveTextContent('5 anak (aplikasi 3), 4 pendamping')
+    expect(details).toHaveTextContent('5 anak (aplikasi 3), 4 pengantar')
     expect(document.body.textContent).not.toMatch(/Rp|Total persembahan/)
 
     await server.openAs('superadmin', '/rekap?bagian=laporan')
