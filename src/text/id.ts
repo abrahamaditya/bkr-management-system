@@ -227,7 +227,7 @@ export const text = {
   login: {
     google: 'Masuk dengan Google',
     leaving: 'Membuka Google...',
-    note: (branch: string) => `Khusus kakak pembina BKR ${branch}. Akun baru perlu disetujui Super Admin.`,
+    note: (branch: string) => `Khusus kakak pembina BKR ${branch}.`,
     opening: 'Membuka aplikasi...',
     openingSlow: 'Lebih lama dari biasanya. Masih membuka aplikasi...',
     problems: {
